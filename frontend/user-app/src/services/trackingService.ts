@@ -44,6 +44,13 @@ function parseOrderTime(dateStr?: string): string {
 function resolveDishStatus(orderStatus: string, dishName: string): { status: DishPreparationStatus; statusText: string; cookingNote?: string } {
   const s = (orderStatus || '').toLowerCase();
 
+  if (s.includes('huy') || s.includes('cancel')) {
+    return {
+      status: 'CANCELLED',
+      statusText: '✕ Đã hủy',
+    };
+  }
+
   if (s.includes('hoan tat') || s.includes('completed')) {
     return {
       status: 'SERVED',
@@ -140,23 +147,32 @@ export const trackingService = {
     const roundSubtotals: { label: string; amount: number }[] = [];
 
     const rounds: TrackedOrderRound[] = sortedOrders.map((ord, idx) => {
+      const isCancelled = (ord.trang_thai || '').toLowerCase().includes('huy') || (ord.trang_thai || '').toLowerCase().includes('cancel');
       const roundNum = idx + 1;
       const timeStr = parseOrderTime(ord.thoi_gian_tao);
-      const roundLabel = roundNum === 1 ? `Đợt 1 • ${timeStr}` : `Đợt ${roundNum} • Gọi thêm ${timeStr}`;
+      const roundLabel = isCancelled
+        ? `Đợt ${roundNum} • Đã hủy (${timeStr})`
+        : roundNum === 1
+        ? `Đợt 1 • ${timeStr}`
+        : `Đợt ${roundNum} • Gọi thêm ${timeStr}`;
       const orderCode = `#DH${String(ord.ma_don).padStart(3, '0')}`;
-      const subtotal = Number(ord.tong_tien) || 0;
+      const subtotal = isCancelled ? 0 : Number(ord.tong_tien) || 0;
       grandTotal += subtotal;
-      roundSubtotals.push({ label: `Đợt ${roundNum}`, amount: subtotal });
+      if (!isCancelled) {
+        roundSubtotals.push({ label: `Đợt ${roundNum}`, amount: subtotal });
+      }
 
       const dishes: TrackedDishItem[] = (ord.chitietdonhang || []).map((ct, ctIdx) => {
         const dName = ct.monan?.ten_mon || ct.ten_mon || `Món ăn #${ct.ma_mon || ctIdx + 1}`;
         const qty = ct.so_luong || 1;
         const unitPrice = ct.don_gia || 0;
-        const total = unitPrice * qty;
-        totalDishes += qty;
+        const total = isCancelled ? 0 : unitPrice * qty;
+        if (!isCancelled) {
+          totalDishes += qty;
+        }
 
         const { status, statusText, cookingNote } = resolveDishStatus(ord.trang_thai, dName);
-        if (status === 'READY' || status === 'SERVED') {
+        if (!isCancelled && (status === 'READY' || status === 'SERVED')) {
           readyDishes += qty;
         }
 
@@ -165,7 +181,7 @@ export const trackingService = {
           name: dName,
           image: ct.monan?.hinh_anh,
           optionsText: ct.ghi_chu || undefined,
-          cookingNote,
+          cookingNote: isCancelled ? undefined : cookingNote,
           status,
           statusText,
           quantity: qty,
@@ -181,21 +197,28 @@ export const trackingService = {
         roundLabel,
         time: timeStr,
         status: ord.trang_thai,
+        isCancelled,
         dishes,
         subtotal,
       };
     });
 
     // Chuỗi mã phiếu gộp
-    const codesList = rounds.map((r) => r.orderCode).join(' & ');
+    const activeRounds = rounds.filter((r) => !r.isCancelled);
+    const codesList = (activeRounds.length > 0 ? activeRounds : rounds).map((r) => r.orderCode).join(' & ');
     const combinedCodesText =
-      rounds.length > 1
-        ? `Mã phiếu gộp: ${codesList} (${rounds.length} đợt gọi)`
-        : `Mã phiếu: ${codesList} (1 đợt gọi)`;
+      activeRounds.length > 1
+        ? `Mã phiếu gộp: ${codesList} (${activeRounds.length} đợt gọi)`
+        : `Mã phiếu: ${codesList} (${activeRounds.length || 1} đợt gọi)`;
 
-    // Tính toán bước tiến độ timeline chung của bàn
-    const hasServed = sortedOrders.some((o) => o.trang_thai?.toLowerCase().includes('phuc vu') || o.trang_thai?.toLowerCase().includes('hoan tat'));
-    const hasCooking = sortedOrders.some((o) => o.trang_thai?.toLowerCase().includes('chuan bi') || o.trang_thai?.toLowerCase().includes('nau'));
+    // Tính toán bước tiến độ timeline chung của bàn (chỉ xét các đơn đang phục vụ)
+    const activeOrders = sortedOrders.filter((o) => {
+      const s = (o.trang_thai || '').toLowerCase();
+      return !s.includes('huy') && !s.includes('cancel');
+    });
+
+    const hasServed = activeOrders.some((o) => o.trang_thai?.toLowerCase().includes('phuc vu') || o.trang_thai?.toLowerCase().includes('hoan tat'));
+    const hasCooking = activeOrders.some((o) => o.trang_thai?.toLowerCase().includes('chuan bi') || o.trang_thai?.toLowerCase().includes('nau'));
     
     let timelineStep: 1 | 2 | 3 = 1;
     let progressPercent = 0;

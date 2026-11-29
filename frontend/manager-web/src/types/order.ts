@@ -49,6 +49,9 @@ export interface OrderFiltersState {
   searchQuery: string;
   statusTab: 'ALL' | 'PENDING' | 'COOKING' | 'COMPLETED' | 'CANCELLED';
   tableFilter: 'ALL' | number;
+  timeFilter: 'ALL' | 'TODAY' | 'YESTERDAY' | 'LAST_7_DAYS';
+  priceRange: 'ALL' | 'UNDER_200K' | '200K_500K' | '500K_1M' | 'OVER_1M';
+  sortBy: 'NEWEST' | 'OLDEST' | 'PRICE_DESC' | 'PRICE_ASC';
 }
 
 export interface CreateOrderInput {

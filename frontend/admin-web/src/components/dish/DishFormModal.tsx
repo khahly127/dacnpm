@@ -53,6 +53,11 @@ function DishFormContent({
       return;
     }
 
+    if (numericPrice > 99_999_999) {
+      setErrorMessage('Đơn giá món ăn vượt quá giới hạn cho phép (tối đa 99.999.999 VNĐ).');
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const payload: CreateDishInput | UpdateDishInput = {

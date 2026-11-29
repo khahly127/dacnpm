@@ -11,6 +11,15 @@ export const menuModel = {
         if (error) throw new Error(error.message);
         return data;
     },
+    async isCategoryNameExists(name: string, excludeId?: number): Promise<boolean> {
+        let query = supabase.from('nhommon').select('ma_nhom', { count: 'exact', head: true }).ilike('ten_nhom', name.trim());
+        if (excludeId) {
+            query = query.neq('ma_nhom', excludeId);
+        }
+        const { count, error } = await query;
+        if (error) return false;
+        return (count || 0) > 0;
+    },
     async createCategory(ten_nhom: string) {
         const { data: maxRow } = await supabase.from('nhommon').select('ma_nhom').order('ma_nhom', { ascending: false }).limit(1).maybeSingle();
         const nextId = (maxRow?.ma_nhom || 0) + 1;

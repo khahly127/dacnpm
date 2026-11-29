@@ -13,10 +13,12 @@ function getCategoryName(value: unknown): string {
 function getDishInput(body: Record<string, unknown>) {
     const { ma_nhom, ten_mon, gia, hinh_anh, trang_thai, mo_ta } = body;
     if (!Number.isInteger(Number(ma_nhom)) || typeof ten_mon !== 'string' || !ten_mon.trim() || !Number.isFinite(Number(gia)) || Number(gia) < 0 || typeof trang_thai !== 'string') throw new AppError('Du lieu mon an khong hop le.', 400);
+    const numGia = Number(gia);
+    if (numGia > 99_999_999) throw new AppError('Đơn giá món ăn vượt quá giới hạn cho phép (tối đa 99.999.999 VNĐ).', 400);
     return {
         ma_nhom: Number(ma_nhom),
         ten_mon: ten_mon.trim(),
-        gia: Number(gia),
+        gia: numGia,
         hinh_anh: typeof hinh_anh === 'string' ? hinh_anh : null,
         trang_thai,
         mo_ta: typeof mo_ta === 'string' && mo_ta.trim() ? mo_ta.trim() : null,
@@ -26,7 +28,12 @@ function getUpdateDishInput(body: Record<string, unknown>) {
     const input: Record<string, unknown> = {};
     if (body.ma_nhom !== undefined) input.ma_nhom = Number(body.ma_nhom);
     if (typeof body.ten_mon === 'string' && body.ten_mon.trim()) input.ten_mon = body.ten_mon.trim();
-    if (body.gia !== undefined && Number.isFinite(Number(body.gia))) input.gia = Number(body.gia);
+    if (body.gia !== undefined) {
+        const numGia = Number(body.gia);
+        if (!Number.isFinite(numGia) || numGia < 0) throw new AppError('Đơn giá món ăn không hợp lệ.', 400);
+        if (numGia > 99_999_999) throw new AppError('Đơn giá món ăn vượt quá giới hạn cho phép (tối đa 99.999.999 VNĐ).', 400);
+        input.gia = numGia;
+    }
     if (body.hinh_anh !== undefined) input.hinh_anh = typeof body.hinh_anh === 'string' ? body.hinh_anh : null;
     if (typeof body.trang_thai === 'string' && body.trang_thai.trim()) input.trang_thai = body.trang_thai.trim();
     if (body.mo_ta !== undefined) input.mo_ta = typeof body.mo_ta === 'string' && body.mo_ta.trim() ? body.mo_ta.trim() : null;
@@ -37,8 +44,23 @@ function getUpdateDishInput(body: Record<string, unknown>) {
 export const menuService = {
     async getMenu() { return menuModel.getMenu(); },
     async listCategories() { return menuModel.listCategories(); },
-    async createCategory(body: Record<string, unknown>) { return menuModel.createCategory(getCategoryName(body.ten_nhom)); },
-    async updateCategory(id: unknown, body: Record<string, unknown>) { return menuModel.updateCategory(getId(id), getCategoryName(body.ten_nhom)); },
+    async createCategory(body: Record<string, unknown>) {
+        const name = getCategoryName(body.ten_nhom);
+        const exists = await menuModel.isCategoryNameExists(name);
+        if (exists) {
+            throw new AppError('Tên danh mục này đã tồn tại trên hệ thống, vui lòng chọn tên khác!', 400);
+        }
+        return menuModel.createCategory(name);
+    },
+    async updateCategory(id: unknown, body: Record<string, unknown>) {
+        const categoryId = getId(id);
+        const name = getCategoryName(body.ten_nhom);
+        const exists = await menuModel.isCategoryNameExists(name, categoryId);
+        if (exists) {
+            throw new AppError('Tên danh mục này đã tồn tại trên hệ thống, vui lòng chọn tên khác!', 400);
+        }
+        return menuModel.updateCategory(categoryId, name);
+    },
     async removeCategory(id: unknown) {
         const categoryId = getId(id);
         const count = await menuModel.countDishesInCategory(categoryId);

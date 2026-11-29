@@ -17,17 +17,20 @@ export const orderService = {
         if (!order) throw new AppError('Khong tim thay don hang.', 404);
         return order;
     },
-    async listByTable(tableIdValue: unknown) {
-        return orderModel.listByTable(parseId(tableIdValue, 'Ma ban'));
+    async listByTable(tableIdValue: unknown, onlyUnpaid: boolean = true) {
+        return orderModel.listByTable(parseId(tableIdValue, 'Ma ban'), onlyUnpaid);
     },
     async listAll(status?: string) {
         return orderModel.listAll(status);
     },
-    async createOrder(tableIdValue: unknown, items: unknown) {
+    async createOrder(tableIdValue: unknown, items: unknown, tableNoteValue?: unknown) {
         const tableId = parseId(tableIdValue, 'Ma ban');
         if (!Array.isArray(items) || items.length === 0) throw new AppError('Don hang phai co it nhat mot mon.', 400);
         const table = await tableModel.findById(tableId);
         if (!table) throw new AppError('Khong tim thay ban.', 404);
+
+        const tableNote = typeof tableNoteValue === 'string' ? tableNoteValue.trim() : '';
+
         const validatedItems = items.map((item: OrderItemInput) => {
             const dishId = parseId(item?.ma_mon, 'Ma mon');
             const quantity = parseId(item?.so_luong, 'So luong');
@@ -37,7 +40,13 @@ export const orderService = {
             if (customPrice !== undefined && (!Number.isFinite(customPrice) || customPrice < 0)) {
                 throw new AppError('Don gia khong hop le.', 400);
             }
-            return { dishId, quantity, customPrice, note: item.ghi_chu?.trim() || null };
+
+            // Ưu tiên ghi chú riêng của món; nếu không có thì lấy ghi chú bàn
+            const rawNote = (item.ghi_chu?.trim() || tableNote || '').trim();
+            // Cắt tối đa 255 ký tự để đảm bảo tương thích varchar(255) trong CSDL
+            const note = rawNote ? rawNote.slice(0, 255) : null;
+
+            return { dishId, quantity, customPrice, note };
         });
         const dishes = await menuModel.getDishesByIds([...new Set(validatedItems.map(item => item.dishId))]);
         if (dishes.length !== new Set(validatedItems.map(item => item.dishId)).size)

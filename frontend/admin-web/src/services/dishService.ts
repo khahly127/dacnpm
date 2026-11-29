@@ -51,15 +51,15 @@ export const dishService = {
    */
   async getDishList(): Promise<DishItem[]> {
     const token = authService.getToken();
-    if (!token) {
-      throw new Error('Chưa đăng nhập hoặc phiên làm việc hết hạn.');
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
 
     const response = await fetch(`${API_BASE_URL}/menu/dishes`, {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
+      headers,
     });
 
     if (!response.ok) {

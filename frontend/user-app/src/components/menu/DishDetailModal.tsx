@@ -11,6 +11,7 @@ import {
   Check,
   Edit3,
   Users,
+  AlertCircle,
 } from 'lucide-react';
 import { Dish } from '@/types/menu';
 import { useDishDetail } from '@/hooks/useDishDetail';
@@ -248,9 +249,18 @@ export function DishDetailModal({
 
           {/* Section: Ghi chú cho bếp */}
           <div className="bg-[#FAF7F2] rounded-2xl p-3.5 border border-[#EDE6DC] mb-2">
-            <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-[#231F20] mb-2">
-              <Edit3 className="w-4 h-4 text-[#8B2323]" />
-              <span>Ghi chú cho bếp</span>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-[#231F20]">
+                <Edit3 className="w-4 h-4 text-[#8B2323]" />
+                <span>Ghi chú cho bếp</span>
+              </div>
+              <span
+                className={`text-[11px] font-semibold ${
+                  kitchenNote.length >= 255 ? 'text-[#DC2626]' : 'text-[#8A8175]'
+                }`}
+              >
+                {kitchenNote.length}/255 ký tự
+              </span>
             </div>
 
             {/* Quick Note Pills */}
@@ -279,9 +289,21 @@ export function DishDetailModal({
               type="text"
               value={kitchenNote}
               onChange={(e) => setKitchenNote(e.target.value)}
+              maxLength={255}
               placeholder="Ghi chú cho món ăn (Ví dụ: nướng kỹ hơn, sốt để riêng...)"
-              className="w-full bg-white rounded-xl border border-[#EDE6DC] px-3.5 py-2.5 text-xs text-[#231F20] placeholder:text-[#A89F91] outline-none focus:border-[#8B2323] transition-colors"
+              className={`w-full bg-white rounded-xl border ${
+                kitchenNote.length >= 255
+                  ? 'border-[#DC2626] focus:border-[#DC2626]'
+                  : 'border-[#EDE6DC] focus:border-[#8B2323]'
+              } px-3.5 py-2.5 text-xs text-[#231F20] placeholder:text-[#A89F91] outline-none transition-colors`}
             />
+
+            {kitchenNote.length >= 255 && (
+              <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-[#DC2626] font-medium">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Đã đạt tối đa 255 ký tự cho phép.</span>
+              </div>
+            )}
           </div>
         </div>
 

@@ -23,6 +23,11 @@ export function errorHandler(error: any, _req: Request, res: Response, _next: Ne
         statusCode = 400;
         message = 'Dữ liệu bị trùng lặp (khóa chính hoặc tài khoản đã tồn tại trên hệ thống)!';
     }
+    // Map Postgres numeric field overflow error code 22003
+    else if (error?.code === '22003' || (typeof error?.message === 'string' && error.message.includes('numeric field overflow'))) {
+        statusCode = 400;
+        message = 'Số tiền nhập vào vượt quá giới hạn tối đa cho phép của hệ thống (tối đa 99.999.999 VNĐ).';
+    }
     // Map Supabase no rows found error code PGRST116
     else if (error?.code === 'PGRST116') {
         statusCode = 404;

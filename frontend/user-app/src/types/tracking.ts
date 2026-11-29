@@ -2,7 +2,8 @@ export type DishPreparationStatus =
   | 'WAITING_ACCEPT'  // ⏳ Chờ xác nhận
   | 'COOKING'         // 🔄 Đang chuẩn bị
   | 'READY'           // ✓ Đã xong - Chờ lên bàn
-  | 'SERVED';         // ✓ Đã phục vụ tại bàn
+  | 'SERVED'          // ✓ Đã phục vụ tại bàn
+  | 'CANCELLED';      // ✕ Đã hủy
 
 export interface TrackedDishItem {
   id: string | number;
@@ -24,6 +25,7 @@ export interface TrackedOrderRound {
   roundLabel: string;         // 'Đợt 1 • 19:42', 'Đợt 2 • Gọi thêm 19:55'
   time: string;               // '19:42'
   status: string;             // 'Cho xac nhan', 'Dang chuan bi', 'Dang phuc vu', 'Hoan tat'
+  isCancelled?: boolean;
   dishes: TrackedDishItem[];
   subtotal: number;
 }

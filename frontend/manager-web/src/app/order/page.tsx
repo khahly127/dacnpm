@@ -60,6 +60,9 @@ export default function ManagerOrderPage() {
     rawOrders,
     stats,
     tabCounts,
+    availableTables,
+    activeFilterCount,
+    resetFilters,
     totalItems,
     totalPages,
     currentPage,
@@ -71,6 +74,7 @@ export default function ManagerOrderPage() {
     exportExcel,
 
     // Thao tác đơn hàng
+    updatingOrderId,
     acceptOrder,
     serveOrder,
     completeOrder,
@@ -110,35 +114,63 @@ export default function ManagerOrderPage() {
   };
 
   const handleAcceptOrder = async (id: string) => {
-    await acceptOrder(id);
-    setToastMessage({
-      type: 'success',
-      text: 'Đã xác nhận đơn hàng, bếp bắt đầu chế biến!',
-    });
+    const res = await acceptOrder(id);
+    if (res.success) {
+      setToastMessage({
+        type: 'success',
+        text: 'Đã xác nhận đơn hàng, bếp bắt đầu chế biến!',
+      });
+    } else {
+      setToastMessage({
+        type: 'error',
+        text: res.message || 'Xác nhận đơn hàng thất bại!',
+      });
+    }
   };
 
   const handleServeOrder = async (id: string) => {
-    await serveOrder(id);
-    setToastMessage({
-      type: 'success',
-      text: 'Đã báo ra món cho thực khách tại bàn!',
-    });
+    const res = await serveOrder(id);
+    if (res.success) {
+      setToastMessage({
+        type: 'success',
+        text: 'Đã báo ra món cho thực khách tại bàn!',
+      });
+    } else {
+      setToastMessage({
+        type: 'error',
+        text: res.message || 'Báo ra món thất bại!',
+      });
+    }
   };
 
   const handleCompleteOrder = async (id: string) => {
-    await completeOrder(id);
-    setToastMessage({
-      type: 'success',
-      text: 'Đã hoàn tất đơn hàng thành công!',
-    });
+    const res = await completeOrder(id);
+    if (res.success) {
+      setToastMessage({
+        type: 'success',
+        text: 'Đã hoàn tất đơn hàng thành công!',
+      });
+    } else {
+      setToastMessage({
+        type: 'error',
+        text: res.message || 'Hoàn tất đơn hàng thất bại!',
+      });
+    }
   };
 
   const handleConfirmCancel = async (id: string, reason: string) => {
-    await cancelOrder(id);
-    setToastMessage({
-      type: 'success',
-      text: `Đã hủy đơn hàng thành công! (${reason})`,
-    });
+    const res = await cancelOrder(id);
+    if (res.success) {
+      setToastMessage({
+        type: 'success',
+        text: `Đã hủy đơn hàng thành công! (${reason})`,
+      });
+    } else {
+      setToastMessage({
+        type: 'error',
+        text: res.message || 'Hủy đơn hàng thất bại!',
+      });
+    }
   };
 
   const handleCreateSubmit = async (input: CreateOrderInput) => {
@@ -201,7 +233,10 @@ export default function ManagerOrderPage() {
           <OrderFilters
             filters={filters}
             tabCounts={tabCounts}
+            availableTables={availableTables}
+            activeFilterCount={activeFilterCount}
             onFilterChange={setFilters}
+            onResetFilters={resetFilters}
             onRefresh={refreshOrders}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
@@ -228,6 +263,7 @@ export default function ManagerOrderPage() {
                   totalPages={totalPages}
                   totalItems={totalItems}
                   pageSize={10}
+                  updatingOrderId={updatingOrderId}
                   onPageChange={setCurrentPage}
                   onAcceptOrder={handleAcceptOrder}
                   onServeOrder={handleServeOrder}

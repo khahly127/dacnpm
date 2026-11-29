@@ -2,8 +2,12 @@ import { supabase } from '../config/supabaseClient';
 import { OrderStatus } from '../types';
 
 export const orderModel = {
-    async createOrder(input: { ma_ban: number; tong_tien: number; trang_thai: OrderStatus }) {
-        const { data, error } = await supabase.from('donhang').insert(input).select().single();
+    async createOrder(input: { ma_ban: number; tong_tien: number; trang_thai: OrderStatus; trang_thai_thanh_toan?: string }) {
+        const payload = {
+            ...input,
+            trang_thai_thanh_toan: input.trang_thai_thanh_toan || 'Chua thanh toan',
+        };
+        const { data, error } = await supabase.from('donhang').insert(payload).select().single();
         if (error) throw new Error(error.message);
         return data;
     },
@@ -21,8 +25,18 @@ export const orderModel = {
         if (error) throw new Error(error.message);
         return data;
     },
-    async listByTable(tableId: number) {
-        const { data, error } = await supabase.from('donhang').select('*, chitietdonhang(ma_ct, ma_mon, so_luong, don_gia, ghi_chu, monan(ma_mon, ten_mon, hinh_anh))').eq('ma_ban', tableId).order('thoi_gian_tao', { ascending: false });
+    async listByTable(tableId: number, onlyUnpaid: boolean = true) {
+        let query = supabase
+            .from('donhang')
+            .select('*, chitietdonhang(ma_ct, ma_mon, so_luong, don_gia, ghi_chu, monan(ma_mon, ten_mon, hinh_anh))')
+            .eq('ma_ban', tableId)
+            .order('thoi_gian_tao', { ascending: false });
+
+        if (onlyUnpaid) {
+            query = query.eq('trang_thai_thanh_toan', 'Chua thanh toan');
+        }
+
+        const { data, error } = await query;
         if (error) throw new Error(error.message);
         return data;
     },

@@ -9,7 +9,7 @@ interface TableSessionContextType {
   tableNumber: string;
   guestName: string;
   setGuestName: (name: string) => void;
-  setTable: (tableIdOrName: string) => void;
+  setTable: (tableIdOrName: string, customTableName?: string) => void;
   isCallingStaff: boolean;
   callStaffStatus: { open: boolean; message: string; success: boolean };
   callStaff: () => Promise<void>;
@@ -67,8 +67,8 @@ export function TableSessionProvider({
     success: true,
   });
 
-  const setTable = useCallback((tableIdOrName: string) => {
-    const formatted = tableService.formatTableDisplay(tableIdOrName);
+  const setTable = useCallback((tableIdOrName: string, customTableName?: string) => {
+    const formatted = customTableName || tableService.formatTableDisplay(tableIdOrName);
     setTableName(formatted);
     setTableNumber(tableIdOrName);
     try {

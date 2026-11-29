@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Printer, Receipt, User, CheckCircle2 } from 'lucide-react';
+import { X, Printer, Receipt, User, CheckCircle2, XCircle } from 'lucide-react';
 import { OrderItem } from '@/types/order';
 
 interface OrderDetailModalProps {
@@ -18,6 +18,16 @@ export function OrderDetailModal({
   onPrint,
 }: OrderDetailModalProps) {
   if (!isOpen || !order) return null;
+
+  // Tính tổng số lượng món ăn và tổng tiền món ăn trước thuế
+  const totalQuantity = (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0);
+  const rawSubtotal = (order.items || []).reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0);
+  const totalAmount = Number(order.totalAmount) || 0;
+  const subtotal = rawSubtotal > 0 ? rawSubtotal : Math.round(totalAmount / 1.08);
+  const vatAmount = Math.max(0, totalAmount - subtotal);
+  const isCancelled = order.status === 'CANCELLED' || (order.statusText || '').toLowerCase().includes('huy');
+
+  const formatCurrency = (val: number) => new Intl.NumberFormat('vi-VN').format(val);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
@@ -64,8 +74,16 @@ export function OrderDetailModal({
             </div>
             <div>
               <span className="text-[#8A8175]">Trạng thái đơn:</span>
-              <div className="font-bold text-[#059669] mt-0.5 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <div
+                className={`font-bold mt-0.5 flex items-center gap-1 ${
+                  isCancelled ? 'text-rose-600' : 'text-[#059669]'
+                }`}
+              >
+                {isCancelled ? (
+                  <XCircle className="w-3.5 h-3.5" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
                 <span>{order.statusText}</span>
               </div>
             </div>
@@ -119,10 +137,58 @@ export function OrderDetailModal({
             </div>
           </div>
 
-          {/* Tổng tiền */}
-          <div className="pt-2 border-t border-[#F0EAE1] flex items-center justify-between">
-            <span className="text-xs font-bold text-[#8A8175] uppercase">Tổng thanh toán:</span>
-            <span className="text-lg font-black text-[#8E2813]">{order.formattedTotal}</span>
+          {/* Khung Chi Tiết Thanh Toán 3 Dòng Minh Bạch (Chuẩn POS & Hóa đơn) */}
+          <div className="bg-[#FAF7F2] rounded-xl p-3.5 border border-[#EAE3D6] space-y-2 text-xs">
+            {/* Dòng 1: Tiền món ăn */}
+            <div className="flex items-center justify-between text-[#554E46]">
+              <span>Tiền món ăn ({totalQuantity} phần)</span>
+              <span className={`font-semibold ${isCancelled ? 'line-through text-[#8A8175]' : 'text-[#26201E]'}`}>
+                {formatCurrency(subtotal)} VNĐ
+              </span>
+            </div>
+
+            {/* Dòng 2: Thuế GTGT (VAT 8%) */}
+            <div className="flex items-center justify-between text-[#554E46]">
+              <span>Thuế GTGT (VAT 8%)</span>
+              <span className={`font-semibold ${isCancelled ? 'line-through text-[#8A8175]' : 'text-[#26201E]'}`}>
+                +{formatCurrency(vatAmount)} VNĐ
+              </span>
+            </div>
+
+            {/* Đường phân cách nét đứt */}
+            <div className="border-b border-dashed border-[#E0D7C8] my-1" />
+
+            {/* Dòng 3: Tổng thanh toán */}
+            <div className="flex items-baseline justify-between pt-0.5">
+              <div className="flex flex-col">
+                <span className="font-bold text-xs uppercase text-[#26201E]">
+                  Tổng thanh toán
+                </span>
+                <span className="text-[10px] text-[#8A8175]">
+                  {isCancelled ? 'Đơn hàng đã hủy' : 'Đã bao gồm thuế VAT (8%)'}
+                </span>
+              </div>
+
+              {isCancelled ? (
+                <div className="flex flex-col items-end">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-xs text-[#8A8175] line-through font-medium">
+                      {formatCurrency(totalAmount)} VNĐ
+                    </span>
+                    <span className="text-base font-black text-[#8E2813]">
+                      0 VNĐ
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded mt-0.5">
+                    Đơn đã hủy • Không thu tiền
+                  </span>
+                </div>
+              ) : (
+                <span className="text-base sm:text-lg font-black text-[#8E2813]">
+                  {formatCurrency(totalAmount)} VNĐ
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

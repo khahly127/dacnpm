@@ -54,10 +54,12 @@ export default function CategoryPage() {
 
   const {
     categoryList,
+    allCategories,
     totalItems,
     totalPages,
     currentPage,
     setCurrentPage,
+    pageSize,
     loading,
     error,
     filters,
@@ -189,6 +191,7 @@ export default function CategoryPage() {
               currentPage={currentPage}
               totalPages={totalPages}
               totalItems={totalItems}
+              pageSize={pageSize}
               onPageChange={setCurrentPage}
               onViewCategory={openViewModal}
               onEditCategory={openEditModal}
@@ -203,6 +206,7 @@ export default function CategoryPage() {
         isOpen={isFormOpen}
         mode={formMode}
         initialData={editingCategory}
+        existingCategories={allCategories}
         onClose={closeFormModal}
         onSubmit={handleFormSubmit}
       />
