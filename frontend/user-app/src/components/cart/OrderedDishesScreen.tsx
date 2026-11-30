@@ -5,6 +5,7 @@ import { Utensils, Clock, RefreshCw, ArrowLeft, ChevronRight, CookingPot, Trendi
 import { useTableSession } from '@/hooks/useTableSession';
 import { API_BASE_URL } from '@/lib/utils';
 import { OrderTrackingScreen } from '@/components/tracking/OrderTrackingScreen';
+import { subscribeToTableOrderChanges } from '@/lib/realtime';
 
 interface OrderedItem {
   ma_ct?: number;
@@ -76,6 +77,16 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
       ignore = true;
     };
   }, [tableNumber, reloadKey]);
+
+  // Lắng nghe sự kiện realtime Socket.IO từ bếp/thu ngân: Tự động cập nhật tiến độ món của bàn
+  useEffect(() => {
+    const rawNum = parseInt(String(tableNumber).replace(/\D/g, ''), 10);
+    const ma_ban = isNaN(rawNum) || rawNum <= 0 ? 5 : rawNum;
+
+    return subscribeToTableOrderChanges(ma_ban, () => {
+      setReloadKey((k) => k + 1);
+    });
+  }, [tableNumber]);
 
   const handleRefresh = () => {
     setLoading(true);

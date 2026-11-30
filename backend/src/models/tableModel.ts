@@ -117,6 +117,43 @@ export const tableModel = {
         if (error) return false;
         return Boolean(data && data.length > 0);
     },
+    async getPaymentBill(tableId: number) {
+        const table = await this.findById(tableId);
+        if (!table) throw new AppError('Không tìm thấy bàn ăn.', 404);
+        if (table.trang_thai === 'Trong') {
+            throw new AppError('Bàn hiện không có đơn hàng nào cần thanh toán.', 404);
+        }
+
+        const { data: orders, error } = await supabase
+            .from('donhang')
+            .select('ma_don, ma_ban, thoi_gian_tao, tong_tien, trang_thai')
+            .eq('ma_ban', tableId)
+            .neq('trang_thai', 'Da huy')
+            .neq('trang_thai_thanh_toan', 'Da thanh toan')
+            .order('thoi_gian_tao', { ascending: false });
+
+        if (error) throw new Error(error.message);
+
+        const resetTime = tableResetMap.get(tableId);
+        const currentOrders = (orders || []).filter(order =>
+            !resetTime || new Date(order.thoi_gian_tao) > resetTime
+        );
+        if (currentOrders.length === 0) {
+            throw new AppError('Bàn hiện không có đơn hàng nào cần thanh toán.', 404);
+        }
+
+        const totalAmount = currentOrders.reduce((sum, order) => sum + Number(order.tong_tien), 0);
+        if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+            throw new AppError('Tổng hóa đơn không hợp lệ để tạo mã QR.', 400);
+        }
+
+        return {
+            tableId,
+            tableName: table.ten_ban,
+            totalAmount,
+            orderIds: currentOrders.map(order => order.ma_don),
+        };
+    },
     async delete(id: number) {
         try {
             await supabase.from('maqr').delete().eq('ma_ban', id);

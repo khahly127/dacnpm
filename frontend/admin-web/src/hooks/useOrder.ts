@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { OrderItem, OrderStatus, OrderStats, OrderFiltersState, CreateOrderInput } from '@/types/order';
 import { orderService } from '@/services/orderService';
 import { authService } from '@/services/authService';
+import { subscribeToNewOrders } from '@/lib/realtime';
 
 export function useOrder() {
   const [orderList, setOrderList] = useState<OrderItem[]>([]);
@@ -61,6 +62,21 @@ export function useOrder() {
     return () => {
       ignore = true;
     };
+  }, []);
+
+  // Lắng nghe sự kiện realtime: Khi có đơn hàng mới từ khách đặt bàn, tự động cập nhật danh sách
+  useEffect(() => {
+    const token = authService.getToken();
+    if (!token) return;
+
+    return subscribeToNewOrders(token, () => {
+      orderService
+        .getOrderList()
+        .then(setOrderList)
+        .catch((error: unknown) => {
+          console.error('Không thể cập nhật danh sách khi có đơn mới:', error);
+        });
+    });
   }, []);
 
   // Tính toán 4 thẻ thống kê ở đầu màn hình

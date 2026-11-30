@@ -3,6 +3,7 @@ import { orderModel } from '../models/orderModel';
 import { tableModel } from '../models/tableModel';
 import { OrderItemInput, OrderStatus } from '../types';
 import { AppError } from '../utils/appError';
+import { emitOrderCreated, emitOrderStatusUpdated } from '../events/orderEvents';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const parseId = (value: unknown, field: string) => {
@@ -69,7 +70,25 @@ export const orderService = {
         try {
             await orderModel.createDetails(itemsWithPrice.map(item => ({ ma_don: order.ma_don, ma_mon: item.dishId, so_luong: item.quantity, don_gia: item.unitPrice, ghi_chu: item.note })));
             await tableModel.update(tableId, { trang_thai: 'Dang phuc vu' });
-            return await orderModel.getById(order.ma_don);
+            const createdOrder = await orderModel.getById(order.ma_don);
+            if (!createdOrder) throw new Error('Khong the tai lai don hang vua tao.');
+
+            emitOrderCreated({
+                ma_don: order.ma_don,
+                ma_ban: tableId,
+                ten_ban: table.ten_ban,
+                tong_tien: total,
+                thoi_gian_tao: order.thoi_gian_tao,
+                trang_thai: order.trang_thai,
+                items: itemsWithPrice.map(item => ({
+                    ten_mon: dishMap.get(item.dishId)!.ten_mon,
+                    so_luong: item.quantity,
+                    don_gia: item.unitPrice,
+                    ghi_chu: item.note,
+                })),
+            });
+
+            return createdOrder;
         } catch (error) {
             await orderModel.deleteOrder(order.ma_don).catch(() => undefined);
             throw error;
@@ -89,6 +108,11 @@ export const orderService = {
                 await tableModel.update(order.ma_ban, { trang_thai: 'Trong' });
             }
         }
+        emitOrderStatusUpdated({
+            ma_don: orderId,
+            ma_ban: order.ma_ban,
+            trang_thai: status,
+        });
         return updated;
     },
     parseId,

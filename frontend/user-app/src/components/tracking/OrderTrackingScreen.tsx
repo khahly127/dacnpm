@@ -10,6 +10,7 @@ import { TableStatusCard } from './TableStatusCard';
 import { ServiceProgressCard } from './ServiceProgressCard';
 import { OrderRoundList } from './OrderRoundList';
 import { TrackingBillSummary } from './TrackingBillSummary';
+import { subscribeToTableOrderChanges } from '@/lib/realtime';
 
 interface OrderTrackingScreenProps {
   onBack: () => void;
@@ -65,6 +66,16 @@ export function OrderTrackingScreen({
   useEffect(() => {
     fetchTrackingData();
   }, [fetchTrackingData]);
+
+  // Lắng nghe sự kiện realtime Socket.IO từ bếp: Cập nhật tiến độ món đang chế biến tự động
+  useEffect(() => {
+    const rawNum = parseInt(String(tableNumber).replace(/\D/g, ''), 10);
+    const ma_ban = isNaN(rawNum) || rawNum <= 0 ? 5 : rawNum;
+
+    return subscribeToTableOrderChanges(ma_ban, () => {
+      fetchTrackingData();
+    });
+  }, [tableNumber, fetchTrackingData]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
