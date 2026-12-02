@@ -94,7 +94,7 @@ function mapBackendToTableItem(item: BackendTable): TableItem {
     isVip,
     status,
     qrEnabled: true,
-    qrUrl: `dacnpm.vercel.app/b/${paddedNum}`,
+    qrUrl: `dacnpm.vercel.app/menu?table=${item.ma_ban}`,
     qrImage,
   };
 
