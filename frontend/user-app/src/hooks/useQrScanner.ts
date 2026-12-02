@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { extractTableIdFromQRText, CheckInTab } from '@/types/checkin';
+import { tableService } from '@/services/tableService';
 
 // Khai báo BarcodeDetector cho TypeScript
 declare global {
@@ -160,8 +161,13 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
                         const tableId = extractTableIdFromQRText(rawValue);
                         if (tableId) {
                           stopCamera();
+                          const validation = await tableService.validateTable(tableId);
+                          if (!validation.isValid) {
+                            setCameraError(validation.message || `Mã QR bàn ăn (${tableId}) không tồn tại hoặc đã bị xóa.`);
+                            return;
+                          }
                           setDetectedSuccess(true);
-                          onTableDetectedRef.current(tableId);
+                          onTableDetectedRef.current(String(validation.table?.ma_ban || tableId));
                         }
                       }
                     } catch {
@@ -201,6 +207,24 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
       setImageError(null);
       setIsProcessingImage(true);
 
+      const verifyAndConfirm = async (candidateId: string): Promise<boolean> => {
+        const validation = await tableService.validateTable(candidateId);
+        if (!validation.isValid) {
+          setImageError(
+            validation.message ||
+              `Bàn số ${candidateId} không tồn tại hoặc đã bị xóa khỏi hệ thống. Vui lòng quét lại hoặc liên hệ nhân viên!`
+          );
+          setDetectedSuccess(false);
+          setIsProcessingImage(false);
+          return false;
+        }
+
+        setDetectedSuccess(true);
+        onTableDetectedRef.current(String(validation.table?.ma_ban || candidateId));
+        setIsProcessingImage(false);
+        return true;
+      };
+
       try {
         // 1. Thử giải mã bằng BarcodeDetector gốc của trình duyệt
         if ('BarcodeDetector' in window) {
@@ -213,10 +237,8 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
               const rawValue = barcodes[0].rawValue;
               const tableId = extractTableIdFromQRText(rawValue);
               if (tableId) {
-                setDetectedSuccess(true);
-                onTableDetectedRef.current(tableId);
-                setIsProcessingImage(false);
-                return;
+                const ok = await verifyAndConfirm(tableId);
+                if (ok || imageError) return;
               }
             }
           } catch (e) {
@@ -227,10 +249,8 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
         // 2. Dự phòng thông minh: Kiểm tra tên file (ví dụ: QR_BAN-01.svg, QR_Bàn 05.png...)
         const fileNameMatch = extractTableIdFromQRText(file.name);
         if (fileNameMatch) {
-          setDetectedSuccess(true);
-          onTableDetectedRef.current(fileNameMatch);
-          setIsProcessingImage(false);
-          return;
+          const ok = await verifyAndConfirm(fileNameMatch);
+          if (ok) return;
         }
 
         // 3. Nếu là file SVG (file QR tải từ Admin Web), đọc nội dung text của SVG để trích URL
@@ -238,14 +258,15 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
           const text = await file.text();
           const svgTableMatch = extractTableIdFromQRText(text);
           if (svgTableMatch) {
-            setDetectedSuccess(true);
-            onTableDetectedRef.current(svgTableMatch);
-            setIsProcessingImage(false);
-            return;
+            const ok = await verifyAndConfirm(svgTableMatch);
+            if (ok) return;
           }
         }
 
-        setImageError('Không tìm thấy mã QR bàn ăn hợp lệ trong ảnh này. Vui lòng thử ảnh rõ nét hơn hoặc nhập số bàn.');
+        // Nếu đã có thông báo lỗi từ verifyAndConfirm (bàn bị xóa) thì giữ nguyên, không ghi đè
+        setImageError((prev) =>
+          prev ? prev : 'Không tìm thấy mã QR bàn ăn hợp lệ trong ảnh này. Vui lòng thử ảnh rõ nét hơn hoặc nhập số bàn.'
+        );
       } catch {
         setImageError('Lỗi khi đọc file ảnh. Vui lòng thử lại.');
       } finally {
@@ -257,7 +278,7 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
 
   // Xử lý nhập số bàn thủ công (Hướng 1: 1 đến 100 bàn)
   const submitManualTable = useCallback(
-    (inputStr?: string) => {
+    async (inputStr?: string) => {
       const val = (inputStr ?? manualTableNumber).trim();
       setManualError(null);
 
@@ -272,8 +293,18 @@ export function useQrScanner({ onTableDetected }: UseQrScannerOptions) {
         return;
       }
 
+      const validation = await tableService.validateTable(num);
+      if (!validation.isValid) {
+        setManualError(
+          validation.message ||
+            `Bàn số ${num < 10 ? '0' + num : num} không tồn tại hoặc đã bị xóa khỏi hệ thống.`
+        );
+        setDetectedSuccess(false);
+        return;
+      }
+
       setDetectedSuccess(true);
-      onTableDetectedRef.current(String(num));
+      onTableDetectedRef.current(String(validation.table?.ma_ban || num));
     },
     [manualTableNumber]
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Eye, Ban, Check, CheckCheck, Clock, CreditCard } from 'lucide-react';
+import { Eye, Ban, Check, CheckCheck, Clock, CreditCard, Loader2 } from 'lucide-react';
 import { OrderItem } from '@/types/order';
 import { Pagination } from '@/components/common/Pagination';
 
@@ -11,6 +11,7 @@ interface OrderTableProps {
   totalPages: number;
   totalItems: number;
   pageSize?: number;
+  updatingOrderId?: string | null;
   onPageChange: (page: number) => void;
   onAcceptOrder?: (id: string) => void;
   onServeOrder?: (id: string) => void;
@@ -66,6 +67,7 @@ export function OrderTable({
   totalPages,
   totalItems,
   pageSize = 10,
+  updatingOrderId,
   onPageChange,
   onAcceptOrder,
   onServeOrder,
@@ -188,77 +190,104 @@ export function OrderTable({
 
                     {/* Cột 8: Thao tác */}
                     <td className="py-4 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 justify-end">
-                        {/* Nút chính tương ứng trạng thái */}
-                        {isPending && onAcceptOrder && (
-                          <button
-                            type="button"
-                            onClick={() => onAcceptOrder(order.id)}
-                            className="px-2.5 py-1 bg-[#8E2813] hover:bg-[#73200F] text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                          >
-                            Xác nhận
-                          </button>
-                        )}
+                      {(() => {
+                        const isUpdating = updatingOrderId === order.id;
 
-                        {isCooking && onServeOrder && (
-                          <button
-                            type="button"
-                            onClick={() => onServeOrder(order.id)}
-                            className="px-2.5 py-1 bg-[#059669] hover:bg-[#047857] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>Ra món</span>
-                          </button>
-                        )}
+                        return (
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            {/* Nút chính tương ứng trạng thái */}
+                            {isPending && onAcceptOrder && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => onAcceptOrder(order.id)}
+                                className={`px-2.5 py-1 bg-[#8E2813] hover:bg-[#73200F] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 ${
+                                  isUpdating ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
+                              >
+                                {isUpdating && <Loader2 className="w-3 h-3 animate-spin" />}
+                                <span>{isUpdating ? 'Đang xử lý...' : 'Xác nhận'}</span>
+                              </button>
+                            )}
 
-                        {isServed && onCompleteOrder && (
-                          <button
-                            type="button"
-                            onClick={() => onCompleteOrder(order.id)}
-                            className="px-2.5 py-1 bg-[#059669] hover:bg-[#047857] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
-                            title="Xác nhận món ăn đã được bưng lên bàn cho thực khách"
-                          >
-                            <CheckCheck className="w-3.5 h-3.5" />
-                            <span>Hoàn tất món</span>
-                          </button>
-                        )}
+                            {isCooking && onServeOrder && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => onServeOrder(order.id)}
+                                className={`px-2.5 py-1 bg-[#059669] hover:bg-[#047857] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 ${
+                                  isUpdating ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
+                              >
+                                {isUpdating ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Check className="w-3 h-3" />
+                                )}
+                                <span>{isUpdating ? 'Đang ra món...' : 'Ra món'}</span>
+                              </button>
+                            )}
 
-                        {isCompleted && onPayTable && (
-                          <button
-                            type="button"
-                            onClick={() => onPayTable(order.tableId, order.tableName)}
-                            className="px-2.5 py-1 bg-[#8E2813] hover:bg-[#73200F] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
-                            title={`Mở thanh toán cho ${order.tableName}`}
-                          >
-                            <CreditCard className="w-3.5 h-3.5" />
-                            <span>Thanh toán bàn</span>
-                          </button>
-                        )}
+                            {isServed && onCompleteOrder && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => onCompleteOrder(order.id)}
+                                className={`px-2.5 py-1 bg-[#059669] hover:bg-[#047857] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 ${
+                                  isUpdating ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
+                                title="Xác nhận món ăn đã được bưng lên bàn cho thực khách"
+                              >
+                                {isUpdating ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCheck className="w-3.5 h-3.5" />
+                                )}
+                                <span>{isUpdating ? 'Đang hoàn tất...' : 'Hoàn tất món'}</span>
+                              </button>
+                            )}
 
-                        {/* Hủy / Từ chối đơn hàng (khi đơn chưa hoàn tất hoặc chưa hủy) */}
-                        {onCancelOrder && !isCompleted && order.status !== 'CANCELLED' && (
-                          <button
-                            type="button"
-                            title="Hủy / Từ chối đợt gọi này (Bếp hết món, khách đổi ý...)"
-                            onClick={() => onCancelOrder(order)}
-                            className="p-1.5 text-[#8A8175] hover:text-[#DC2626] hover:bg-[#FEF2F2] rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                            {isCompleted && onPayTable && (
+                              <button
+                                type="button"
+                                onClick={() => onPayTable(order.tableId, order.tableName)}
+                                className="px-2.5 py-1 bg-[#8E2813] hover:bg-[#73200F] text-white rounded-lg text-xs font-bold shadow-xs transition-colors flex items-center gap-1 cursor-pointer"
+                                title={`Mở thanh toán cho ${order.tableName}`}
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                                <span>Thanh toán bàn</span>
+                              </button>
+                            )}
 
-                        {/* Xem chi tiết đơn hàng */}
-                        {onViewOrder && (
-                          <button
-                            type="button"
-                            title="Xem chi tiết đơn"
-                            onClick={() => onViewOrder(order)}
-                            className="p-1.5 text-[#8A8175] hover:text-[#26201E] hover:bg-[#FAF7F2] rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                            {/* Hủy / Từ chối đơn hàng (khi đơn chưa hoàn tất hoặc chưa hủy) */}
+                            {onCancelOrder && !isCompleted && order.status !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                title="Hủy / Từ chối đợt gọi này (Bếp hết món, khách đổi ý...)"
+                                onClick={() => onCancelOrder(order)}
+                                className={`p-1.5 text-[#8A8175] hover:text-[#DC2626] hover:bg-[#FEF2F2] rounded-lg transition-colors ${
+                                  isUpdating ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {/* Xem chi tiết đơn hàng */}
+                            {onViewOrder && (
+                              <button
+                                type="button"
+                                title="Xem chi tiết đơn"
+                                onClick={() => onViewOrder(order)}
+                                className="p-1.5 text-[#8A8175] hover:text-[#26201E] hover:bg-[#FAF7F2] rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 );

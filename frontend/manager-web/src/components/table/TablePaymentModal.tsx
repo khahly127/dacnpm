@@ -364,7 +364,7 @@ export function TablePaymentModal({
             <div className="p-4 bg-[#FAF7F2] border border-[#EAE3D6] rounded-xl flex items-center gap-4">
               <div className="w-28 h-28 bg-white p-1.5 border border-[#EAE3D6] rounded-lg shadow-2xs shrink-0 flex items-center justify-center overflow-hidden">
                 <img
-                  src={`https://img.vietqr.io/image/MB-0988888888-compact2.png?amount=${totalAmount}&addInfo=BAN${tableId}%20TT%20TONG`}
+                  src={`https://img.vietqr.io/image/ICB-103876732675-compact2.png?amount=${totalAmount}&addInfo=BAN${tableId}%20TT%20TONG&accountName=PHAM%20KHANH%20LY`}
                   alt="VietQR"
                   className="w-full h-full object-contain"
                   onError={(e) => {
@@ -379,8 +379,8 @@ export function TablePaymentModal({
               </div>
               <div className="space-y-1 text-xs">
                 <div className="font-bold text-[#26201E]">VietQR - Quét mã thanh toán</div>
-                <div className="text-[#8A8175]">Ngân hàng: <strong>MB Bank (Quân Đội)</strong></div>
-                <div className="text-[#8A8175]">Số TK: <strong>0988888888</strong> • Casa Cozy Bistro</div>
+                <div className="text-[#8A8175]">Ngân hàng: <strong>VietinBank (Ngân hàng TMCP Công Thương)</strong></div>
+                <div className="text-[#8A8175]">Số TK: <strong>103876732675</strong> • PHAM KHANH LY</div>
                 <div className="font-bold text-[#8E2813]">
                   Nội dung: BAN{tableId} TT TONG
                 </div>

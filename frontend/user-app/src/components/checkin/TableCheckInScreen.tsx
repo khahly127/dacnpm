@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Camera, Image as ImageIcon, Bell, CheckCircle2 } from 'lucide-react';
+import { Camera, Image as ImageIcon, Bell, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useQrScanner } from '@/hooks/useQrScanner';
 import { tableService } from '@/services/tableService';
 import { CheckInHeader } from './CheckInHeader';
@@ -12,11 +12,13 @@ import { ManualTableInput } from './ManualTableInput';
 interface TableCheckInScreenProps {
   onTableConfirmed: (tableId: string) => void;
   onCallHelp?: () => void;
+  bannerError?: string | null;
 }
 
 export function TableCheckInScreen({
   onTableConfirmed,
   onCallHelp,
+  bannerError,
 }: TableCheckInScreenProps) {
   const [helpSent, setHelpSent] = useState<boolean>(false);
 
@@ -71,6 +73,17 @@ export function TableCheckInScreen({
         {/* Phần 1: Header thương hiệu Casa Cozy */}
         <div className="w-full flex flex-col items-center">
           <CheckInHeader />
+
+          {/* Cảnh báo lỗi bàn ăn nếu có (ví dụ bàn đã bị xóa khi quét qua URL) */}
+          {bannerError && (
+            <div className="w-full mt-3 p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-left animate-in fade-in duration-200">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-xs font-bold text-red-800">Thông báo bàn ăn</p>
+                <p className="text-[11px] text-red-700 leading-relaxed mt-0.5">{bannerError}</p>
+              </div>
+            </div>
+          )}
 
           {/* Phần 2: Thanh chuyển đổi 2 Tab [ 📷 Camera ] và [ 🖼️ Tải ảnh QR ] */}
           <div className="w-full mt-4">

@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { OrderItem, OrderStatus, OrderStats, OrderFiltersState, CreateOrderInput } from '@/types/order';
 import { orderService } from '@/services/orderService';
+import { authService } from '@/services/authService';
+import { subscribeToNewOrders } from '@/lib/realtime';
 
 export function useOrder() {
   const [orderList, setOrderList] = useState<OrderItem[]>([]);
@@ -15,6 +17,9 @@ export function useOrder() {
     searchQuery: '',
     statusTab: 'ALL',
     tableFilter: 'ALL',
+    timeFilter: 'ALL',
+    priceRange: 'ALL',
+    sortBy: 'NEWEST',
   });
 
   // Modal xem chi tiết
@@ -22,6 +27,9 @@ export function useOrder() {
 
   // Modal tạo đơn tại bàn
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+
+  // Đang xử lý cập nhật trạng thái đơn hàng (theo mã đơn)
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Tải danh sách đơn hàng
   const loadData = useCallback(() => {
@@ -56,6 +64,21 @@ export function useOrder() {
     };
   }, []);
 
+  // Lắng nghe sự kiện realtime: Khi có đơn hàng mới từ khách đặt bàn, tự động cập nhật danh sách
+  useEffect(() => {
+    const token = authService.getToken();
+    if (!token) return;
+
+    return subscribeToNewOrders(token, () => {
+      orderService
+        .getOrderList()
+        .then(setOrderList)
+        .catch((error: unknown) => {
+          console.error('Không thể cập nhật danh sách khi có đơn mới:', error);
+        });
+    });
+  }, []);
+
   // Tính toán 4 thẻ thống kê ở đầu màn hình
   const stats: OrderStats = useMemo(() => {
     const totalToday = orderList.length;
@@ -84,9 +107,49 @@ export function useOrder() {
     };
   }, [orderList]);
 
-  // Lọc dữ liệu theo tab & tìm kiếm
+  // Danh sách các bàn có đơn hàng (để hiển thị trong dropdown chọn bàn của bộ lọc)
+  const availableTables = useMemo(() => {
+    const tableMap = new Map<number, string>();
+    orderList.forEach((o) => {
+      if (o.tableId) {
+        tableMap.set(o.tableId, o.tableName || `Bàn ${o.tableId}`);
+      }
+    });
+    return Array.from(tableMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.id - b.id);
+  }, [orderList]);
+
+  // Đếm số lượng bộ lọc nâng cao đang áp dụng
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filters.tableFilter !== 'ALL') count++;
+    if (filters.timeFilter && filters.timeFilter !== 'ALL') count++;
+    if (filters.priceRange && filters.priceRange !== 'ALL') count++;
+    if (filters.sortBy && filters.sortBy !== 'NEWEST') count++;
+    return count;
+  }, [filters]);
+
+  // Thiết lập lại toàn bộ bộ lọc nâng cao
+  const resetFilters = useCallback(() => {
+    setFilters((prev) => ({
+      ...prev,
+      tableFilter: 'ALL',
+      timeFilter: 'ALL',
+      priceRange: 'ALL',
+      sortBy: 'NEWEST',
+    }));
+    setCurrentPage(1);
+  }, []);
+
+  // Lọc dữ liệu theo tab, tìm kiếm & bộ lọc nâng cao
   const filteredOrders = useMemo(() => {
-    return orderList.filter((order) => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const yesterdayStart = todayStart - 24 * 60 * 60 * 1000;
+    const sevenDaysAgo = todayStart - 6 * 24 * 60 * 60 * 1000;
+
+    const list = orderList.filter((order) => {
       // 1. Lọc theo tab trạng thái
       if (filters.statusTab === 'PENDING' && order.status !== 'PENDING') return false;
       if (filters.statusTab === 'COOKING' && order.status !== 'COOKING') return false;
@@ -98,7 +161,38 @@ export function useOrder() {
         return false;
       if (filters.statusTab === 'CANCELLED' && order.status !== 'CANCELLED') return false;
 
-      // 2. Lọc theo từ khóa tìm kiếm
+      // 2. Lọc theo bàn ăn
+      if (filters.tableFilter !== 'ALL' && order.tableId !== Number(filters.tableFilter)) {
+        return false;
+      }
+
+      // 3. Lọc theo thời gian tạo đơn
+      if (filters.timeFilter && filters.timeFilter !== 'ALL') {
+        const orderTime = new Date(order.createdAt).getTime();
+        if (filters.timeFilter === 'TODAY' && orderTime < todayStart) {
+          return false;
+        }
+        if (
+          filters.timeFilter === 'YESTERDAY' &&
+          (orderTime < yesterdayStart || orderTime >= todayStart)
+        ) {
+          return false;
+        }
+        if (filters.timeFilter === 'LAST_7_DAYS' && orderTime < sevenDaysAgo) {
+          return false;
+        }
+      }
+
+      // 4. Lọc theo khoảng giá trị đơn
+      if (filters.priceRange && filters.priceRange !== 'ALL') {
+        const amount = order.totalAmount;
+        if (filters.priceRange === 'UNDER_200K' && amount >= 200000) return false;
+        if (filters.priceRange === '200K_500K' && (amount < 200000 || amount > 500000)) return false;
+        if (filters.priceRange === '500K_1M' && (amount < 500000 || amount > 1000000)) return false;
+        if (filters.priceRange === 'OVER_1M' && amount <= 1000000) return false;
+      }
+
+      // 5. Lọc theo từ khóa tìm kiếm
       const q = filters.searchQuery.toLowerCase().trim();
       if (q) {
         const matchCode = order.code.toLowerCase().includes(q);
@@ -112,6 +206,23 @@ export function useOrder() {
 
       return true;
     });
+
+    // 6. Sắp xếp đơn hàng
+    list.sort((a, b) => {
+      if (filters.sortBy === 'OLDEST') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      if (filters.sortBy === 'PRICE_DESC') {
+        return b.totalAmount - a.totalAmount;
+      }
+      if (filters.sortBy === 'PRICE_ASC') {
+        return a.totalAmount - b.totalAmount;
+      }
+      // NEWEST mặc định
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+    return list;
   }, [orderList, filters]);
 
   // Phân trang với safeCurrentPage
@@ -136,15 +247,38 @@ export function useOrder() {
     []
   );
 
-  // Thao tác nhanh trạng thái đơn hàng
-  const handleUpdateStatus = useCallback(async (id: string, newStatus: OrderStatus, newText: string) => {
-    setOrderList((prev) =>
-      prev.map((order) =>
-        order.id === id ? { ...order, status: newStatus, statusText: newText } : order
-      )
-    );
-    await orderService.updateOrderStatus(id, newStatus);
-  }, []);
+  // Thao tác cập nhật trạng thái đơn hàng (Pessimistic Update: Chỉ đổi UI khi Server xác nhận thành công)
+  const handleUpdateStatus = useCallback(
+    async (id: string, newStatus: OrderStatus, newText: string): Promise<{ success: boolean; message?: string }> => {
+      if (updatingOrderId === id) {
+        return { success: false, message: 'Thao tác đang được xử lý, vui lòng chờ trong giây lát.' };
+      }
+
+      setUpdatingOrderId(id);
+      try {
+        const res = await orderService.updateOrderStatus(id, newStatus);
+        if (res.success) {
+          const currentUser = authService.getCurrentUser();
+          setOrderList((prev) =>
+            prev.map((order) => {
+              if (order.id !== id) return order;
+              return {
+                ...order,
+                status: newStatus,
+                statusText: newText,
+                employeeName: currentUser?.name || order.employeeName,
+                employeeId: currentUser ? `NV-${String(currentUser.id).padStart(2, '0')}` : order.employeeId,
+              };
+            })
+          );
+        }
+        return res;
+      } finally {
+        setUpdatingOrderId(null);
+      }
+    },
+    [updatingOrderId]
+  );
 
   const acceptOrder = useCallback(
     (id: string) => handleUpdateStatus(id, 'COOKING', 'Đang chuẩn bị'),
@@ -163,8 +297,11 @@ export function useOrder() {
 
   const cancelOrder = useCallback(
     async (id: string) => {
-      await handleUpdateStatus(id, 'CANCELLED', 'Đã hủy');
-      loadData();
+      const res = await handleUpdateStatus(id, 'CANCELLED', 'Đã hủy');
+      if (res.success) {
+        loadData();
+      }
+      return res;
     },
     [handleUpdateStatus, loadData]
   );
@@ -248,6 +385,9 @@ export function useOrder() {
     rawOrders: orderList,
     stats,
     tabCounts,
+    availableTables,
+    activeFilterCount,
+    resetFilters,
     totalItems,
     totalPages,
     currentPage: safeCurrentPage,
@@ -259,6 +399,7 @@ export function useOrder() {
     exportExcel,
 
     // Thao tác đơn hàng
+    updatingOrderId,
     acceptOrder,
     serveOrder,
     completeOrder,

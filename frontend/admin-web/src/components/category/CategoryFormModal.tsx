@@ -8,6 +8,7 @@ interface CategoryFormModalProps {
   isOpen: boolean;
   mode: 'create' | 'edit';
   initialData?: CategoryItem | null;
+  existingCategories?: CategoryItem[];
   onClose: () => void;
   onSubmit: (data: CreateCategoryInput | UpdateCategoryInput) => Promise<{ success: boolean; message?: string }>;
 }
@@ -15,6 +16,7 @@ interface CategoryFormModalProps {
 function CategoryFormContent({
   mode,
   initialData,
+  existingCategories,
   onClose,
   onSubmit,
 }: Omit<CategoryFormModalProps, 'isOpen'>) {
@@ -26,15 +28,28 @@ function CategoryFormContent({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!name.trim()) {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       setErrorMessage('Vui lòng nhập tên danh mục món ăn.');
       return;
+    }
+
+    if (existingCategories && existingCategories.length > 0) {
+      const isDuplicate = existingCategories.some(
+        (c) =>
+          c.name.trim().toLowerCase() === trimmedName.toLowerCase() &&
+          c.id !== initialData?.id
+      );
+      if (isDuplicate) {
+        setErrorMessage('Tên danh mục này đã tồn tại. Vui lòng đặt tên khác.');
+        return;
+      }
     }
 
     try {
       setIsSubmitting(true);
       const payload: CreateCategoryInput | UpdateCategoryInput = {
-        name: name.trim(),
+        name: trimmedName,
       };
 
       const result = await onSubmit(payload);
@@ -156,6 +171,7 @@ export function CategoryFormModal({
   isOpen,
   mode,
   initialData,
+  existingCategories,
   onClose,
   onSubmit,
 }: CategoryFormModalProps) {
@@ -167,6 +183,7 @@ export function CategoryFormModal({
         key={`${mode}-${initialData?.id || 'new'}`}
         mode={mode}
         initialData={initialData}
+        existingCategories={existingCategories}
         onClose={onClose}
         onSubmit={onSubmit}
       />

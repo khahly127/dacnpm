@@ -20,10 +20,11 @@ export const tableModel = {
         if (error) throw new Error(error.message);
 
         try {
-            // Lấy tất cả các đơn hàng chưa bị hủy (bao gồm 'Cho xac nhan', 'Dang chuan bi', 'Dang phuc vu', 'Hoan tat')
+            // Lấy tất cả các đơn hàng chưa thanh toán và chưa bị hủy (bao gồm 'Cho xac nhan', 'Dang chuan bi', 'Dang phuc vu', 'Hoan tat')
             const { data: activeOrders } = await supabase
                 .from('donhang')
                 .select('ma_don, ma_ban, thoi_gian_tao, tong_tien, trang_thai, chitietdonhang(so_luong)')
+                .eq('trang_thai_thanh_toan', 'Chua thanh toan')
                 .in('trang_thai', ['Cho xac nhan', 'Dang chuan bi', 'Dang phuc vu', 'Hoan tat'])
                 .order('thoi_gian_tao', { ascending: false });
 
@@ -116,6 +117,43 @@ export const tableModel = {
         if (error) return false;
         return Boolean(data && data.length > 0);
     },
+    async getPaymentBill(tableId: number) {
+        const table = await this.findById(tableId);
+        if (!table) throw new AppError('Không tìm thấy bàn ăn.', 404);
+        if (table.trang_thai === 'Trong') {
+            throw new AppError('Bàn hiện không có đơn hàng nào cần thanh toán.', 404);
+        }
+
+        const { data: orders, error } = await supabase
+            .from('donhang')
+            .select('ma_don, ma_ban, thoi_gian_tao, tong_tien, trang_thai')
+            .eq('ma_ban', tableId)
+            .neq('trang_thai', 'Da huy')
+            .neq('trang_thai_thanh_toan', 'Da thanh toan')
+            .order('thoi_gian_tao', { ascending: false });
+
+        if (error) throw new Error(error.message);
+
+        const resetTime = tableResetMap.get(tableId);
+        const currentOrders = (orders || []).filter(order =>
+            !resetTime || new Date(order.thoi_gian_tao) > resetTime
+        );
+        if (currentOrders.length === 0) {
+            throw new AppError('Bàn hiện không có đơn hàng nào cần thanh toán.', 404);
+        }
+
+        const totalAmount = currentOrders.reduce((sum, order) => sum + Number(order.tong_tien), 0);
+        if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+            throw new AppError('Tổng hóa đơn không hợp lệ để tạo mã QR.', 400);
+        }
+
+        return {
+            tableId,
+            tableName: table.ten_ban,
+            totalAmount,
+            orderIds: currentOrders.map(order => order.ma_don),
+        };
+    },
     async delete(id: number) {
         try {
             await supabase.from('maqr').delete().eq('ma_ban', id);
@@ -128,11 +166,12 @@ export const tableModel = {
         const table = await this.findById(tableId);
         if (!table) throw new AppError('Không tìm thấy bàn ăn.', 404);
 
-        // Lấy tất cả đơn hàng chưa hủy của bàn này
+        // Lấy tất cả đơn hàng chưa thanh toán và chưa hủy của bàn này
         const { data: orders, error } = await supabase
             .from('donhang')
             .select('ma_don, ma_ban, thoi_gian_tao, tong_tien, trang_thai, chitietdonhang(so_luong)')
             .eq('ma_ban', tableId)
+            .eq('trang_thai_thanh_toan', 'Chua thanh toan')
             .neq('trang_thai', 'Da huy')
             .order('thoi_gian_tao', { ascending: false });
 
@@ -167,6 +206,14 @@ export const tableModel = {
             return sum + count;
         }, 0);
         const orderIds = currentOrders.map((o: any) => o.ma_don);
+
+        // Cập nhật trạng thái các đơn hàng của phiên này sang 'Da thanh toan'
+        if (orderIds.length > 0) {
+            await supabase
+                .from('donhang')
+                .update({ trang_thai_thanh_toan: 'Da thanh toan' })
+                .in('ma_don', orderIds);
+        }
 
         // Cập nhật trạng thái bàn về 'Trong' (Bàn trống)
         await this.update(tableId, { trang_thai: 'Trong' });

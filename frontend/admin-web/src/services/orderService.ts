@@ -154,9 +154,18 @@ export const orderService = {
   /**
    * Cập nhật trạng thái đơn hàng (Ví dụ: Chờ xác nhận -> Đang chế biến -> Đang phục vụ -> Hoàn tất)
    */
-  async updateOrderStatus(id: string, status: OrderStatus): Promise<{ success: boolean; message?: string }> {
+  async updateOrderStatus(id: string, status: OrderStatus, employeeId?: number): Promise<{ success: boolean; message?: string }> {
+    if (typeof window !== 'undefined' && !window.navigator.onLine) {
+      return { success: false, message: 'Thiết bị đang mất kết nối mạng. Vui lòng kiểm tra lại đường truyền!' };
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
     try {
       const token = authService.getToken();
+      const currentUser = authService.getCurrentUser();
+      const maNv = employeeId || (currentUser ? Number(currentUser.id) : undefined);
 
       const response = await fetch(`${API_BASE_URL}/orders/${id}/status`, {
         method: 'PATCH',
@@ -164,13 +173,22 @@ export const orderService = {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ trang_thai: mapStatusToBackend(status) }),
+        body: JSON.stringify({
+          trang_thai: mapStatusToBackend(status),
+          ...(maNv ? { ma_nv: maNv } : {}),
+        }),
+        signal: controller.signal,
       });
 
       const resJson = await response.json();
       return { success: response.ok && resJson.success, message: resJson.message };
-    } catch {
-      return { success: false, message: 'Không thể kết nối đến máy chủ.' };
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return { success: false, message: 'Yêu cầu quá thời gian chờ (hết hạn timeout 8s). Vui lòng thử lại!' };
+      }
+      return { success: false, message: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng!' };
+    } finally {
+      clearTimeout(timeoutId);
     }
   },
 
@@ -192,8 +210,9 @@ export const orderService = {
           items: input.items.map((i) => ({
             ma_mon: i.dishId,
             so_luong: i.quantity,
-            ghi_chu: i.note,
+            ghi_chu: (i.note || input.note || '').trim().slice(0, 255) || undefined,
           })),
+          ghi_chu_ban: input.note?.trim()?.slice(0, 255) || undefined,
         }),
       });
 

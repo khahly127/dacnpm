@@ -14,11 +14,20 @@ export function CartItemRow({ item }: CartItemRowProps) {
   const [imgError, setImgError] = useState(false);
 
   const { dish, quantity, selectedOptions, note, unitPrice, totalPrice } = item;
+  const isAvailable = Boolean(dish.isAvailable);
 
   return (
-    <div className="w-full flex gap-3 py-3 items-start">
+    <div
+      className={`w-full flex gap-3 py-3 items-start transition-opacity ${
+        !isAvailable ? 'opacity-70 bg-red-50/40 p-2 rounded-xl border border-red-200' : ''
+      }`}
+    >
       {/* Ảnh món ăn */}
-      <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-xl overflow-hidden shrink-0 bg-[#F7F2EA] border border-[#EAE3D6] relative">
+      <div
+        className={`w-16 h-16 sm:w-18 sm:h-18 rounded-xl overflow-hidden shrink-0 bg-[#F7F2EA] border border-[#EAE3D6] relative ${
+          !isAvailable ? 'grayscale' : ''
+        }`}
+      >
         {dish.image && !imgError ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -33,14 +42,28 @@ export function CartItemRow({ item }: CartItemRowProps) {
             <Utensils className="w-7 h-7" />
           </div>
         )}
+        {!isAvailable && (
+          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+            <span className="text-[9px] font-bold text-white bg-red-600 px-1 py-0.5 rounded">
+              Hết món
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Thông tin món & Tùy chọn */}
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-1">
-          <h4 className="text-xs sm:text-sm font-bold text-[#231F20] leading-snug line-clamp-1">
-            {dish.name}
-          </h4>
+          <div>
+            <h4 className="text-xs sm:text-sm font-bold text-[#231F20] leading-snug line-clamp-1">
+              {dish.name}
+            </h4>
+            {!isAvailable && (
+              <span className="inline-block mt-0.5 text-[10px] font-bold text-[#DC2626] bg-red-100 px-1.5 py-0.2 rounded">
+                Tạm hết hàng
+              </span>
+            )}
+          </div>
           {/* Nút xóa món khỏi giỏ */}
           <button
             type="button"

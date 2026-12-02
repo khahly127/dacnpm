@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Loader2, UtensilsCrossed, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useMenu } from '@/hooks/useMenu';
 import { useTableSession } from '@/hooks/useTableSession';
@@ -24,8 +24,9 @@ import { OrderSuccessData } from '@/types/order';
 export function MenuScreen() {
   const { tableName, tableNumber } = useTableSession();
   const { callStaffStatus, closeFeedbackModal } = useCallStaff();
-  const { cartItems, tableNote, clearCart, grandTotal } = useCart();
+  const { syncCartWithDishes, cartItems, tableNote, clearCart, grandTotal } = useCart();
   const {
+    dishes,
     categories,
     filteredDishes,
     selectedCategoryId,
@@ -40,6 +41,13 @@ export function MenuScreen() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('menu');
   const [selectedDishForDetail, setSelectedDishForDetail] = useState<Dish | null>(null);
+
+  // Tự động đồng bộ giỏ hàng theo thực đơn mới nhất khi tải trang
+  useEffect(() => {
+    if (dishes.length > 0) {
+      syncCartWithDishes(dishes);
+    }
+  }, [dishes, syncCartWithDishes]);
 
   // Trạng thái màn hình Xác Nhận Đặt Món & Đặt Món Thành Công
   const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
@@ -75,9 +83,12 @@ export function MenuScreen() {
 
         clearCart();
         setIsConfirmingOrder(false);
+      } else {
+        alert(result.message || 'Đặt món không thành công. Vui lòng thử lại!');
       }
     } catch (err) {
       console.error('Lỗi khi gửi đơn đặt món:', err);
+      alert('Đã xảy ra lỗi khi gửi đơn đặt món. Vui lòng thử lại!');
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -215,6 +226,10 @@ export function MenuScreen() {
             onTabChange={(tab) => {
               if (successOrderData) setSuccessOrderData(null);
               if (tab !== 'ordered') setInitialTrackingOrderId(undefined);
+              // Kích hoạt đồng bộ lại giỏ hàng khi người dùng bấm chuyển sang tab Giỏ hàng
+              if (tab === 'cart' && dishes.length > 0) {
+                syncCartWithDishes(dishes);
+              }
               setActiveTab(tab);
             }}
           />
@@ -228,6 +243,13 @@ export function MenuScreen() {
           dish={selectedDishForDetail}
           isOpen={Boolean(selectedDishForDetail)}
           onClose={() => setSelectedDishForDetail(null)}
+          onOpenCart={() => {
+            setSelectedDishForDetail(null);
+            if (dishes.length > 0) {
+              syncCartWithDishes(dishes);
+            }
+            setActiveTab('cart');
+          }}
         />
       )}
 

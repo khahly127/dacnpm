@@ -22,6 +22,8 @@ function getStatusBadgeStyle(status: DishPreparationStatus): { bg: string; text:
       return { bg: 'bg-[#F0FDF4]', text: 'text-[#16A34A]', border: 'border-[#BBF7D0]' };
     case 'SERVED':
       return { bg: 'bg-[#F5F5F5]', text: 'text-[#525252]', border: 'border-[#E5E5E5]' };
+    case 'CANCELLED':
+      return { bg: 'bg-[#FFF1F2]', text: 'text-[#E11D48]', border: 'border-[#FECDD3]' };
     default:
       return { bg: 'bg-[#FAF0E9]', text: 'text-[#8B2323]', border: 'border-[#FADCCB]' };
   }
@@ -30,9 +32,16 @@ function getStatusBadgeStyle(status: DishPreparationStatus): { bg: string; text:
 function DishRowItem({ dish }: { dish: TrackedDishItem }) {
   const [imageError, setImageError] = useState(false);
   const badge = getStatusBadgeStyle(dish.status);
+  const isCancelled = dish.status === 'CANCELLED';
 
   return (
-    <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-[#EDE6DC] shadow-xs flex flex-col gap-2">
+    <div
+      className={`rounded-2xl p-3 sm:p-3.5 border transition-all flex flex-col gap-2 ${
+        isCancelled
+          ? 'bg-[#FAFAFA] border-[#E8E4DF] shadow-none opacity-80'
+          : 'bg-white border-[#EDE6DC] shadow-xs'
+      }`}
+    >
       <div className="flex gap-3 items-start">
         {/* Ảnh món ăn */}
         <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 bg-[#F7F2EA] border border-[#F0EBE1] flex items-center justify-center">
@@ -41,7 +50,7 @@ function DishRowItem({ dish }: { dish: TrackedDishItem }) {
             <img
               src={dish.image}
               alt={dish.name}
-              className="w-full h-full object-cover"
+              className={`w-full h-full object-cover ${isCancelled ? 'grayscale opacity-60' : ''}`}
               onError={() => setImageError(true)}
               loading="lazy"
             />
@@ -53,10 +62,18 @@ function DishRowItem({ dish }: { dish: TrackedDishItem }) {
         {/* Thông tin món & Trạng thái chế biến */}
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <h4 className="text-xs sm:text-sm font-bold text-[#231F20] leading-snug">
+            <h4
+              className={`text-xs sm:text-sm font-bold leading-snug ${
+                isCancelled ? 'line-through text-stone-400' : 'text-[#231F20]'
+              }`}
+            >
               {dish.name}
             </h4>
-            <span className="text-xs font-black text-[#8B2323] shrink-0">
+            <span
+              className={`text-xs font-black shrink-0 ${
+                isCancelled ? 'text-stone-400 font-normal' : 'text-[#8B2323]'
+              }`}
+            >
               x{dish.quantity}
             </span>
           </div>
@@ -76,15 +93,24 @@ function DishRowItem({ dish }: { dish: TrackedDishItem }) {
               {dish.statusText}
             </span>
 
-            <span className="text-xs font-bold text-[#231F20]">
-              {formatCurrency(dish.totalPrice)}đ
-            </span>
+            {isCancelled ? (
+              <div className="flex items-baseline gap-1">
+                <span className="text-xs text-stone-400 line-through">
+                  {formatCurrency((dish.unitPrice || 0) * dish.quantity)}đ
+                </span>
+                <span className="text-xs font-bold text-stone-500">0đ</span>
+              </div>
+            ) : (
+              <span className="text-xs font-bold text-[#231F20]">
+                {formatCurrency(dish.totalPrice)}đ
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Ghi chú phụ bếp đang nấu (nếu có) */}
-      {dish.cookingNote && (
+      {dish.cookingNote && !isCancelled && (
         <div className="bg-[#FBF6EE] rounded-lg px-2.5 py-1 text-[11px] text-[#8A7968] flex items-center gap-1.5 border border-[#F3ECE0]">
           <ChefHat className="w-3.5 h-3.5 text-[#C85A32] shrink-0" />
           <span className="truncate">{dish.cookingNote}</span>
@@ -105,29 +131,47 @@ export function OrderRoundList({ rounds }: OrderRoundListProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {rounds.map((round) => (
-        <div key={round.orderId} className="flex flex-col gap-2">
-          {/* Tiêu đề Đợt gọi + Mã phiếu */}
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#8B2323]" />
-              <span className="text-xs font-extrabold text-[#231F20]">
-                {round.roundLabel}
+      {rounds.map((round) => {
+        const isCancelled = round.isCancelled;
+
+        return (
+          <div key={round.orderId} className="flex flex-col gap-2">
+            {/* Tiêu đề Đợt gọi + Mã phiếu */}
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isCancelled ? 'bg-stone-400' : 'bg-[#8B2323]'
+                  }`}
+                />
+                <span
+                  className={`text-xs font-extrabold ${
+                    isCancelled ? 'text-stone-500' : 'text-[#231F20]'
+                  }`}
+                >
+                  {round.roundLabel}
+                </span>
+              </div>
+              <span
+                className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${
+                  isCancelled
+                    ? 'text-stone-500 bg-stone-100 border-stone-200'
+                    : 'text-[#8B2323] bg-[#FDF2EC] border-[#F6D8C8]'
+                }`}
+              >
+                Phiếu {round.orderCode}
               </span>
             </div>
-            <span className="text-[11px] font-extrabold text-[#8B2323] bg-[#FDF2EC] border border-[#F6D8C8] px-2 py-0.5 rounded-md">
-              Phiếu {round.orderCode}
-            </span>
-          </div>
 
-          {/* Danh sách các món ăn trong đợt này */}
-          <div className="flex flex-col gap-2">
-            {round.dishes.map((dish) => (
-              <DishRowItem key={dish.id} dish={dish} />
-            ))}
+            {/* Danh sách các món ăn trong đợt này */}
+            <div className="flex flex-col gap-2">
+              {round.dishes.map((dish) => (
+                <DishRowItem key={dish.id} dish={dish} />
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

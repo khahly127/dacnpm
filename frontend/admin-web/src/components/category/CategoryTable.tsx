@@ -22,7 +22,7 @@ export function CategoryTable({
   currentPage,
   totalPages,
   totalItems,
-  pageSize = 6,
+  pageSize = 10,
   onPageChange,
   onViewCategory,
   onEditCategory,

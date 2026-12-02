@@ -5,6 +5,7 @@ import { Utensils, Clock, RefreshCw, ArrowLeft, ChevronRight, CookingPot, Trendi
 import { useTableSession } from '@/hooks/useTableSession';
 import { API_BASE_URL } from '@/lib/utils';
 import { OrderTrackingScreen } from '@/components/tracking/OrderTrackingScreen';
+import { subscribeToTableOrderChanges } from '@/lib/realtime';
 
 interface OrderedItem {
   ma_ct?: number;
@@ -25,6 +26,7 @@ interface OrderedItem {
 interface TableOrder {
   ma_don: number;
   trang_thai: string;
+  trang_thai_thanh_toan?: string;
   thoi_gian_tao: string;
   tong_tien: number;
   chitietdonhang?: OrderedItem[];
@@ -76,6 +78,16 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
     };
   }, [tableNumber, reloadKey]);
 
+  // Lắng nghe sự kiện realtime Socket.IO từ bếp/thu ngân: Tự động cập nhật tiến độ món của bàn
+  useEffect(() => {
+    const rawNum = parseInt(String(tableNumber).replace(/\D/g, ''), 10);
+    const ma_ban = isNaN(rawNum) || rawNum <= 0 ? 5 : rawNum;
+
+    return subscribeToTableOrderChanges(ma_ban, () => {
+      setReloadKey((k) => k + 1);
+    });
+  }, [tableNumber]);
+
   const handleRefresh = () => {
     setLoading(true);
     setReloadKey((k) => k + 1);
@@ -102,18 +114,33 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
     );
   }
 
-  // Tính tổng tiền món ăn trước thuế và VAT của toàn bộ các đợt gọi
-  const totalItemCount = orders.reduce(
+  // Helper kiểm tra đơn đã hủy hoặc đã thanh toán
+  const isCancelledOrder = (ord: TableOrder) => {
+    const s = (ord.trang_thai || '').toLowerCase();
+    return s.includes('huy') || s.includes('cancel');
+  };
+
+  const isPaidOrder = (ord: TableOrder) => {
+    const s = (ord.trang_thai_thanh_toan || '').toLowerCase();
+    return s.includes('da thanh toan') || s.includes('paid');
+  };
+
+  // Các đơn hợp lệ thuộc phiên hiện tại và cần thanh toán (loại bỏ đơn hủy và đơn cũ đã thanh toán)
+  const payableOrders = orders.filter((ord) => !isCancelledOrder(ord) && !isPaidOrder(ord));
+  const cancelledOrdersCount = orders.filter(isCancelledOrder).length;
+
+  // Tính tổng tiền món ăn trước thuế và VAT của các đợt gọi hợp lệ
+  const totalItemCount = payableOrders.reduce(
     (count, ord) => count + (ord.chitietdonhang || []).reduce((c, item) => c + (item.so_luong || 1), 0),
     0
   );
-  const rawDishesTotal = orders.reduce(
+  const rawDishesTotal = payableOrders.reduce(
     (sum, ord) =>
       sum +
       (ord.chitietdonhang || []).reduce((dSum, item) => dSum + (item.don_gia || 0) * (item.so_luong || 1), 0),
     0
   );
-  const allOrdersGrandTotal = orders.reduce(
+  const allOrdersGrandTotal = payableOrders.reduce(
     (sum, ord) => sum + (Number(ord.tong_tien) || 0),
     0
   );
@@ -191,7 +218,8 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
                     Theo dõi tiến độ phục vụ toàn bàn
                   </h4>
                   <p className="text-[11px] text-[#7A6E62] mt-0.5">
-                    Xem thời gian ước tính, trạng thái bếp và tiến độ ra món ({orders.length} đợt gọi)
+                    Xem thời gian ước tính, trạng thái bếp và tiến độ ra món ({payableOrders.length} đợt gọi
+                    {cancelledOrdersCount > 0 ? `, ${cancelledOrdersCount} đợt đã hủy` : ''})
                   </p>
                 </div>
               </div>
@@ -199,83 +227,138 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
             </button>
 
             {/* Danh sách từng khung đơn hàng */}
-            {orders.map((ord) => (
-              <div
-                key={ord.ma_don}
-                onClick={() => handleOpenTracking(ord.ma_don)}
-                className="bg-white rounded-2xl p-4 border border-[#EDE6DC] shadow-xs cursor-pointer hover:border-[#D5C7B7] hover:shadow-sm transition-all"
-              >
-                <div className="flex items-center justify-between pb-2.5 border-b border-[#F0EBE1] mb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-xs text-[#8B2323] bg-[#FDF2EC] border border-[#F6D8C8] px-2 py-0.5 rounded-md">
-                      #DH{String(ord.ma_don).padStart(3, '0')}
-                    </span>
-                    <span className="text-[11px] text-[#8C7F72]">
-                      {(() => {
-                        if (!ord.thoi_gian_tao) return '';
-                        const normalized = ord.thoi_gian_tao.includes('Z') || ord.thoi_gian_tao.includes('+')
-                          ? ord.thoi_gian_tao
-                          : `${ord.thoi_gian_tao}Z`;
-                        return new Date(normalized).toLocaleTimeString('vi-VN', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        });
-                      })()}
-                    </span>
+            {orders.map((ord) => {
+              const cancelled = isCancelledOrder(ord);
+
+              return (
+                <div
+                  key={ord.ma_don}
+                  onClick={() => !cancelled && handleOpenTracking(ord.ma_don)}
+                  className={`rounded-2xl p-4 border transition-all ${
+                    cancelled
+                      ? 'bg-[#FAFAFA] border-[#E8E4DF] shadow-none opacity-85'
+                      : 'bg-white border-[#EDE6DC] shadow-xs cursor-pointer hover:border-[#D5C7B7] hover:shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between pb-2.5 border-b border-[#F0EBE1] mb-2.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-extrabold text-xs px-2 py-0.5 rounded-md border ${
+                          cancelled
+                            ? 'text-stone-500 bg-stone-100 border-stone-200'
+                            : 'text-[#8B2323] bg-[#FDF2EC] border-[#F6D8C8]'
+                        }`}
+                      >
+                        #DH{String(ord.ma_don).padStart(3, '0')}
+                      </span>
+                      <span className="text-[11px] text-[#8C7F72]">
+                        {(() => {
+                          if (!ord.thoi_gian_tao) return '';
+                          const normalized = ord.thoi_gian_tao.includes('Z') || ord.thoi_gian_tao.includes('+')
+                            ? ord.thoi_gian_tao
+                            : `${ord.thoi_gian_tao}Z`;
+                          return new Date(normalized).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          });
+                        })()}
+                      </span>
+                    </div>
+
+                    {cancelled ? (
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                        Đã hủy
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                        {ord.trang_thai}
+                      </span>
+                    )}
                   </div>
 
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                    {ord.trang_thai}
-                  </span>
-                </div>
-
-                {/* Items */}
-                <div className="divide-y divide-[#F7F2EA]">
-                  {(ord.chitietdonhang || []).map((dishItem, i) => {
-                    const dishName = dishItem.monan?.ten_mon || dishItem.ten_mon || 'Món ăn';
-                    return (
-                      <div key={dishItem.ma_ct || i} className="py-2 flex items-center justify-between text-xs">
-                        <div>
-                          <span className="font-bold text-[#231F20]">
-                            {dishItem.so_luong}x {dishName}
+                  {/* Items */}
+                  <div className="divide-y divide-[#F7F2EA]">
+                    {(ord.chitietdonhang || []).map((dishItem, i) => {
+                      const dishName = dishItem.monan?.ten_mon || dishItem.ten_mon || 'Món ăn';
+                      return (
+                        <div key={dishItem.ma_ct || i} className="py-2 flex items-center justify-between text-xs">
+                          <div>
+                            <span
+                              className={`font-bold ${
+                                cancelled ? 'line-through text-stone-400' : 'text-[#231F20]'
+                              }`}
+                            >
+                              {dishItem.so_luong}x {dishName}
+                            </span>
+                            {dishItem.ghi_chu && (
+                              <p className="text-[10px] text-[#8C7F72] italic mt-0.5">
+                                {dishItem.ghi_chu}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`font-semibold ${
+                              cancelled ? 'line-through text-stone-400' : 'text-[#5C5046]'
+                            }`}
+                          >
+                            {(dishItem.don_gia * dishItem.so_luong).toLocaleString('vi-VN')}đ
                           </span>
-                          {dishItem.ghi_chu && (
-                            <p className="text-[10px] text-[#8C7F72] italic mt-0.5">
-                              {dishItem.ghi_chu}
-                            </p>
-                          )}
                         </div>
-                        <span className="font-semibold text-[#5C5046]">
-                          {(dishItem.don_gia * dishItem.so_luong).toLocaleString('vi-VN')}đ
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Total */}
-                <div className="pt-2.5 mt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs font-bold text-[#231F20]">
-                  <div className="flex flex-col">
-                    <span>Tổng đơn</span>
-                    <span className="text-[10px] text-[#8C7F72] font-normal">Đã gồm VAT (8%)</span>
+                      );
+                    })}
                   </div>
-                  <span className="text-sm font-extrabold text-[#8B2323]">
-                    {Number(ord.tong_tien).toLocaleString('vi-VN')}đ
-                  </span>
-                </div>
 
-                {/* Thanh điều hướng theo dõi tiến độ chi tiết */}
-                <div className="mt-2.5 pt-2 border-t border-dashed border-[#EFE8DD] flex items-center justify-between text-[11px] text-[#8B2323] font-bold">
-                  <span className="flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>Xem tiến độ chế biến chi tiết</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[#8B2323]" />
-                </div>
-              </div>
-            ))}
+                  {/* Total */}
+                  <div className="pt-2.5 mt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs">
+                    <div className="flex flex-col">
+                      <span className={cancelled ? 'font-semibold text-stone-500' : 'font-bold text-[#231F20]'}>
+                        Tổng đơn
+                      </span>
+                      <span className="text-[10px] text-[#8C7F72] font-normal">
+                        {cancelled ? (
+                          <span className="text-rose-600 font-medium">Đã hủy • Không tính tiền</span>
+                        ) : (
+                          'Đã gồm VAT (8%)'
+                        )}
+                      </span>
+                    </div>
 
-            {/* Khung Tạm tính tổng cả bàn (Đầy đủ 3 dòng minh bạch VAT) */}
+                    {cancelled ? (
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xs text-stone-400 line-through">
+                          {Number(ord.tong_tien).toLocaleString('vi-VN')}đ
+                        </span>
+                        <span className="text-sm font-extrabold text-stone-500">0đ</span>
+                      </div>
+                    ) : (
+                      <span className="text-sm font-extrabold text-[#8B2323]">
+                        {Number(ord.tong_tien).toLocaleString('vi-VN')}đ
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Thanh điều hướng theo dõi tiến độ chi tiết hoặc thông báo đơn hủy */}
+                  {cancelled ? (
+                    <div className="mt-2.5 pt-2 border-t border-dashed border-[#EFE8DD] flex items-center justify-between text-[11px] text-stone-400">
+                      <span className="italic">Đơn hàng đã được xác nhận hủy (0đ vào hóa đơn)</span>
+                      <span className="text-[10px] font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-100">
+                        Không thanh toán
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 pt-2 border-t border-dashed border-[#EFE8DD] flex items-center justify-between text-[11px] text-[#8B2323] font-bold">
+                      <span className="flex items-center gap-1.5">
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        <span>Xem tiến độ chế biến chi tiết</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-[#8B2323]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Khung Tạm tính tổng cả bàn (Đầy đủ 3 dòng minh bạch VAT, chỉ tính đơn hợp lệ) */}
             <div className="pt-1 pb-4">
               <div className="bg-[#FAF4EC] rounded-2xl p-4 border border-[#EDE5D8] shadow-2xs">
                 <div className="flex flex-col gap-2 text-xs sm:text-sm">
@@ -300,10 +383,17 @@ export function OrderedDishesScreen({ onBackToMenu, initialOrderId }: OrderedDis
 
                   {/* Dòng 3: Tạm tính cả bàn */}
                   <div className="flex items-baseline justify-between pt-0.5">
-                    <span className="font-bold text-xs sm:text-sm text-[#231F20] flex items-center gap-1.5">
-                      <ReceiptText className="w-3.5 h-3.5 text-[#8B2323]" />
-                      Tạm tính cả bàn ({orders.length} đợt gọi)
-                    </span>
+                    <div className="flex flex-col">
+                      <span className="font-bold text-xs sm:text-sm text-[#231F20] flex items-center gap-1.5">
+                        <ReceiptText className="w-3.5 h-3.5 text-[#8B2323]" />
+                        Tạm tính cả bàn ({payableOrders.length} đợt gọi)
+                      </span>
+                      {cancelledOrdersCount > 0 && (
+                        <span className="text-[10px] text-[#8C7F72] mt-0.5 ml-5">
+                          (Đã trừ {cancelledOrdersCount} đợt gọi bị hủy)
+                        </span>
+                      )}
+                    </div>
                     <span className="text-base sm:text-lg font-black text-[#8B2323] tracking-tight">
                       {allOrdersGrandTotal.toLocaleString('vi-VN')}đ
                     </span>

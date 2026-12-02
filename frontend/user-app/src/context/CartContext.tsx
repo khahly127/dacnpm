@@ -1,9 +1,15 @@
 'use client';
 
-import React, { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useMemo, useState, useCallback, useSyncExternalStore } from 'react';
 import { Dish, SelectedOption } from '@/types/menu';
 import { EnhancedCartItem } from '@/types/cart';
 import { orderService } from '@/services/orderService';
+
+export interface PriceChangeAlert {
+  dishName: string;
+  oldPrice: number;
+  newPrice: number;
+}
 
 interface CartContextType {
   cartItems: EnhancedCartItem[];
@@ -27,6 +33,13 @@ interface CartContextType {
   vatAmount: number;
   grandTotal: number;
   clearCart: () => void;
+
+  // Tính năng tự động đồng bộ giá & kiểm tra món hết hàng
+  syncCartWithDishes: (latestDishes: Dish[]) => void;
+  priceAlerts: PriceChangeAlert[];
+  dismissPriceAlert: () => void;
+  hasUnavailableItems: boolean;
+  unavailableDishNames: string[];
 }
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -119,6 +132,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     noteStorageStore.getServerSnapshot
   );
 
+  const [priceAlerts, setPriceAlerts] = useState<PriceChangeAlert[]>([]);
+  const [unavailableDishNames, setUnavailableDishNames] = useState<string[]>([]);
+
   const cartItems = useMemo<EnhancedCartItem[]>(() => {
     try {
       return JSON.parse(rawCartJson);
@@ -134,6 +150,102 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const setTableNote = (note: string) => {
     noteStorageStore.set(note);
   };
+
+  /**
+   * Tự động đồng bộ giỏ hàng theo danh sách món mới nhất từ server:
+   * 1. Cập nhật giá gốc mới nhất, GIỮ NGUYÊN giá Topping/Option và tính lại unitPrice & totalPrice.
+   * 2. Phát hiện món bị hết hàng (OUT_OF_STOCK) hoặc bị xóa khỏi thực đơn.
+   */
+  const syncCartWithDishes = useCallback((latestDishes: Dish[]) => {
+    if (!latestDishes || latestDishes.length === 0) return;
+
+    let currentCart: EnhancedCartItem[] = [];
+    try {
+      currentCart = JSON.parse(cartStorageStore.getSnapshot());
+    } catch {
+      currentCart = [];
+    }
+
+    if (currentCart.length === 0) {
+      setPriceAlerts([]);
+      setUnavailableDishNames([]);
+      return;
+    }
+
+    const dishMap = new Map<number, Dish>(latestDishes.map((d) => [d.id, d]));
+    const detectedPriceChanges: PriceChangeAlert[] = [];
+    const detectedUnavailable: string[] = [];
+    let hasChanges = false;
+
+    const updatedItems = currentCart.map((item) => {
+      const latest = dishMap.get(item.dish.id);
+
+      if (!latest) {
+        // Món không còn tồn tại trên thực đơn
+        detectedUnavailable.push(item.dish.name);
+        return {
+          ...item,
+          dish: {
+            ...item.dish,
+            isAvailable: false,
+            status: 'Hết món',
+          },
+        };
+      }
+
+      // Kiểm tra tình trạng phục vụ của món
+      const isAvailable = Boolean(latest.isAvailable);
+      if (!isAvailable) {
+        detectedUnavailable.push(latest.name);
+      }
+
+      // Kiểm tra giá gốc có bị đổi không
+      if (latest.price !== item.dish.price) {
+        hasChanges = true;
+        detectedPriceChanges.push({
+          dishName: latest.name,
+          oldPrice: item.dish.price,
+          newPrice: latest.price,
+        });
+
+        // Giữ nguyên tổng tiền Topping / Option đã chọn
+        const extraPrice = item.selectedOptions.reduce((sum, opt) => sum + opt.price, 0);
+        const newUnitPrice = latest.price + extraPrice;
+
+        return {
+          ...item,
+          dish: latest,
+          unitPrice: newUnitPrice,
+          totalPrice: newUnitPrice * item.quantity,
+        };
+      }
+
+      // Cập nhật các thông tin khác nếu có thay đổi (trạng thái phục vụ, ảnh...)
+      if (item.dish.isAvailable !== isAvailable || item.dish.name !== latest.name) {
+        hasChanges = true;
+        return {
+          ...item,
+          dish: latest,
+        };
+      }
+
+      return item;
+    });
+
+    if (hasChanges) {
+      cartStorageStore.set(updatedItems);
+    }
+
+    if (detectedPriceChanges.length > 0) {
+      setPriceAlerts(detectedPriceChanges);
+    }
+
+    setUnavailableDishNames(Array.from(new Set(detectedUnavailable)));
+  }, []);
+
+  const dismissPriceAlert = useCallback(() => {
+    setPriceAlerts([]);
+  }, []);
 
   const addToCart = (
     dish: Dish,
@@ -151,7 +263,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     let nextItems = [...cartItems];
 
     if (isFromDetailModal) {
-      // Nếu được thêm từ modal chi tiết (có tùy chọn/ghi chú), gỡ bản chưa cấu hình trước đó nếu có
       if (options.length > 0 || note.trim()) {
         nextItems = nextItems.filter(
           (item) => !(item.dish.id === dish.id && item.selectedOptions.length === 0 && !item.note)
@@ -160,7 +271,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       const existingIndex = nextItems.findIndex((item) => item.cartItemId === cartItemId);
       if (existingIndex > -1) {
-        // Cập nhật số lượng chính xác theo stepper trong modal
         nextItems[existingIndex] = {
           ...nextItems[existingIndex],
           quantity: qty,
@@ -178,7 +288,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } else {
-      // Từ nút nhanh "+ Thêm" hoặc "+" ngoài danh sách: cộng dồn theo qty
       const existingIndex = nextItems.findIndex((item) => item.cartItemId === cartItemId);
       if (existingIndex > -1) {
         const newQty = nextItems[existingIndex].quantity + qty;
@@ -203,7 +312,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     saveCart(nextItems);
   };
 
-  // Quick remove from dish card (removes first matching dish or reduces qty)
   const removeFromCart = (dishId: number) => {
     const existingIndex = cartItems.findIndex((item) => item.dish.id === dishId);
     if (existingIndex === -1) return;
@@ -247,6 +355,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const removeCartItem = (cartItemId: string) => {
     const nextItems = cartItems.filter((item) => item.cartItemId !== cartItemId);
     saveCart(nextItems);
+
+    // Cập nhật lại danh sách món không khả dụng nếu món vừa xóa là món hết hàng
+    const remainingUnavailable = nextItems
+      .filter((i) => !i.dish.isAvailable)
+      .map((i) => i.dish.name);
+    setUnavailableDishNames(Array.from(new Set(remainingUnavailable)));
   };
 
   const getItemQuantity = (dishId: number): number => {
@@ -258,6 +372,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clearCart = () => {
     saveCart([]);
     setTableNote('');
+    setPriceAlerts([]);
+    setUnavailableDishNames([]);
   };
 
   // Derived calculations
@@ -266,6 +382,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const subtotal = cartItems.reduce((sum, item) => sum + item.totalPrice, 0);
   const vatAmount = orderService.calculateVat(subtotal);
   const grandTotal = subtotal + vatAmount;
+
+  // Kiểm tra có món nào hết hàng hoặc bị xóa không
+  const hasUnavailableItems = useMemo(() => {
+    return cartItems.some((item) => !item.dish.isAvailable);
+  }, [cartItems]);
 
   return (
     <CartContext.Provider
@@ -285,6 +406,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         vatAmount,
         grandTotal,
         clearCart,
+
+        // Đồng bộ & Cảnh báo giá
+        syncCartWithDishes,
+        priceAlerts,
+        dismissPriceAlert,
+        hasUnavailableItems,
+        unavailableDishNames,
       }}
     >
       {children}

@@ -13,7 +13,7 @@ export function useCategory() {
   const [categoryList, setCategoryList] = useState<CategoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 6;
+  const pageSize = 10;
 
   // Bộ lọc
   const [filters, setFilters] = useState<CategoryFiltersState>({
@@ -228,10 +228,12 @@ export function useCategory() {
 
   return {
     categoryList: paginatedCategories,
+    allCategories: categoryList,
     totalItems,
     totalPages,
     currentPage: safeCurrentPage,
     setCurrentPage,
+    pageSize,
     loading,
     error,
     filters,

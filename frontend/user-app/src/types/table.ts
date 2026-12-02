@@ -17,6 +17,12 @@ export interface TableDetail {
   }[];
 }
 
+export interface TableValidationResult {
+  isValid: boolean;
+  table?: TableDetail | null;
+  message?: string;
+}
+
 export interface CallStaffRequest {
   tableId: string | number;
   tableName: string;

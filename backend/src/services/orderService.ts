@@ -3,6 +3,7 @@ import { orderModel } from '../models/orderModel';
 import { tableModel } from '../models/tableModel';
 import { OrderItemInput, OrderStatus } from '../types';
 import { AppError } from '../utils/appError';
+import { emitOrderCreated, emitOrderStatusUpdated } from '../events/orderEvents';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const parseId = (value: unknown, field: string) => {
@@ -17,17 +18,20 @@ export const orderService = {
         if (!order) throw new AppError('Khong tim thay don hang.', 404);
         return order;
     },
-    async listByTable(tableIdValue: unknown) {
-        return orderModel.listByTable(parseId(tableIdValue, 'Ma ban'));
+    async listByTable(tableIdValue: unknown, onlyUnpaid: boolean = true) {
+        return orderModel.listByTable(parseId(tableIdValue, 'Ma ban'), onlyUnpaid);
     },
     async listAll(status?: string) {
         return orderModel.listAll(status);
     },
-    async createOrder(tableIdValue: unknown, items: unknown) {
+    async createOrder(tableIdValue: unknown, items: unknown, tableNoteValue?: unknown) {
         const tableId = parseId(tableIdValue, 'Ma ban');
         if (!Array.isArray(items) || items.length === 0) throw new AppError('Don hang phai co it nhat mot mon.', 400);
         const table = await tableModel.findById(tableId);
         if (!table) throw new AppError('Khong tim thay ban.', 404);
+
+        const tableNote = typeof tableNoteValue === 'string' ? tableNoteValue.trim() : '';
+
         const validatedItems = items.map((item: OrderItemInput) => {
             const dishId = parseId(item?.ma_mon, 'Ma mon');
             const quantity = parseId(item?.so_luong, 'So luong');
@@ -37,7 +41,13 @@ export const orderService = {
             if (customPrice !== undefined && (!Number.isFinite(customPrice) || customPrice < 0)) {
                 throw new AppError('Don gia khong hop le.', 400);
             }
-            return { dishId, quantity, customPrice, note: item.ghi_chu?.trim() || null };
+
+            // Ưu tiên ghi chú riêng của món; nếu không có thì lấy ghi chú bàn
+            const rawNote = (item.ghi_chu?.trim() || tableNote || '').trim();
+            // Cắt tối đa 255 ký tự để đảm bảo tương thích varchar(255) trong CSDL
+            const note = rawNote ? rawNote.slice(0, 255) : null;
+
+            return { dishId, quantity, customPrice, note };
         });
         const dishes = await menuModel.getDishesByIds([...new Set(validatedItems.map(item => item.dishId))]);
         if (dishes.length !== new Set(validatedItems.map(item => item.dishId)).size)
@@ -60,7 +70,25 @@ export const orderService = {
         try {
             await orderModel.createDetails(itemsWithPrice.map(item => ({ ma_don: order.ma_don, ma_mon: item.dishId, so_luong: item.quantity, don_gia: item.unitPrice, ghi_chu: item.note })));
             await tableModel.update(tableId, { trang_thai: 'Dang phuc vu' });
-            return await orderModel.getById(order.ma_don);
+            const createdOrder = await orderModel.getById(order.ma_don);
+            if (!createdOrder) throw new Error('Khong the tai lai don hang vua tao.');
+
+            emitOrderCreated({
+                ma_don: order.ma_don,
+                ma_ban: tableId,
+                ten_ban: table.ten_ban,
+                tong_tien: total,
+                thoi_gian_tao: order.thoi_gian_tao,
+                trang_thai: order.trang_thai,
+                items: itemsWithPrice.map(item => ({
+                    ten_mon: dishMap.get(item.dishId)!.ten_mon,
+                    so_luong: item.quantity,
+                    don_gia: item.unitPrice,
+                    ghi_chu: item.note,
+                })),
+            });
+
+            return createdOrder;
         } catch (error) {
             await orderModel.deleteOrder(order.ma_don).catch(() => undefined);
             throw error;
@@ -80,6 +108,11 @@ export const orderService = {
                 await tableModel.update(order.ma_ban, { trang_thai: 'Trong' });
             }
         }
+        emitOrderStatusUpdated({
+            ma_don: orderId,
+            ma_ban: order.ma_ban,
+            trang_thai: status,
+        });
         return updated;
     },
     parseId,
