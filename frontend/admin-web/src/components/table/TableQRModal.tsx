@@ -16,9 +16,10 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
 
   if (!table) return null;
 
-  const formattedUrl = table.qrUrl.startsWith('http://') || table.qrUrl.startsWith('https://')
-    ? table.qrUrl
-    : `https://${table.qrUrl}`;
+  const formattedUrl =
+    table.qrUrl.startsWith('http://') || table.qrUrl.startsWith('https://')
+      ? table.qrUrl
+      : `https://${table.qrUrl}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(formattedUrl);
@@ -41,7 +42,9 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
             </div>
             <div>
               <h2 className="text-sm font-bold text-[#2D241E]">Thẻ Đặt Bàn &amp; Mã QR</h2>
-              <p className="text-[11px] text-[#8A8175]">{table.name} • {table.area}</p>
+              <p className="text-[11px] text-[#8A8175]">
+                {table.name} • {table.area}
+              </p>
             </div>
           </div>
           <button
@@ -56,10 +59,6 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
         {/* Standee Preview Card */}
         <div className="p-6 bg-[#FAF7F2] flex justify-center">
           <div className="w-72 bg-white rounded-2xl border-2 border-[#EAE3D6] p-6 text-center shadow-md flex flex-col items-center">
-            {/* Logo bistro badge */}
-            <div className="w-10 h-10 rounded-full bg-[#8B2323] text-white flex items-center justify-center text-xs font-black shadow-xs mb-2">
-              CC
-            </div>
             <h3 className="text-sm font-black text-[#8B2323] tracking-widest uppercase">
               CASA COZY
             </h3>
@@ -79,16 +78,13 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
             {/* QR Graphic */}
             <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#EAE3D6] mb-3 shadow-inner">
               {table.qrImage ? (
-                <div className="relative w-[150px] h-[150px] flex items-center justify-center mx-auto">
+                <div className="w-[150px] h-[150px] flex items-center justify-center mx-auto">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={table.qrImage}
                     alt={table.name}
                     className="w-full h-full object-contain rounded-lg"
                   />
-                  <div className="absolute w-8 h-8 rounded-full bg-[#8B2323] text-white flex items-center justify-center text-[10px] font-black border-2 border-white shadow-xs">
-                    CC
-                  </div>
                 </div>
               ) : (
                 <QRCodeGraphic value={formattedUrl} size={150} />

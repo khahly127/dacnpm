@@ -1,91 +1,69 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { X, Download, Printer, Copy, Check, QrCode } from 'lucide-react';
 import { TableItem } from '../../types/table';
 
 export function QRCodeGraphic({
-  value = 'dacnpm.vercel.app',
+  value = 'https://dacnpm.vercel.app',
   size = 140,
 }: {
   value?: string;
   size?: number;
 }) {
-  const seed = value.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  const matrixSize = 21;
+  const [dataUrl, setDataUrl] = useState<string>('');
 
-  const isCornerMarker = (r: number, c: number) => {
-    if (r < 7 && c < 7) {
-      if (r === 0 || r === 6 || c === 0 || c === 6) return true;
-      if (r >= 2 && r <= 4 && c >= 2 && c <= 4) return true;
-      return false;
-    }
-    if (r < 7 && c >= matrixSize - 7) {
-      const col = c - (matrixSize - 7);
-      if (r === 0 || r === 6 || col === 0 || col === 6) return true;
-      if (r >= 2 && r <= 4 && col >= 2 && col <= 4) return true;
-      return false;
-    }
-    if (r >= matrixSize - 7 && c < 7) {
-      const row = r - (matrixSize - 7);
-      if (row === 0 || row === 6 || c === 0 || c === 6) return true;
-      if (row >= 2 && row <= 4 && c >= 2 && c <= 4) return true;
-      return false;
-    }
-    return null;
-  };
+  useEffect(() => {
+    let active = true;
+    const normalizedValue =
+      value.startsWith('http://') || value.startsWith('https://')
+        ? value
+        : `https://${value}`;
 
-  const isCenterLogo = (r: number, c: number) => {
-    const center = Math.floor(matrixSize / 2);
-    return Math.abs(r - center) <= 2 && Math.abs(c - center) <= 2;
-  };
+    QRCode.toDataURL(normalizedValue, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: size * 2,
+      color: {
+        dark: '#2D241E',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) setDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setDataUrl('');
+      });
 
-  const cells: { r: number; c: number }[] = [];
-  for (let r = 0; r < matrixSize; r++) {
-    for (let c = 0; c < matrixSize; c++) {
-      if (isCenterLogo(r, c)) continue;
-      const marker = isCornerMarker(r, c);
-      if (marker !== null) {
-        if (marker) cells.push({ r, c });
-      } else {
-        const pseudoRandom = Math.sin(seed * (r + 1) * 31 + (c + 1) * 17) * 10000;
-        if (pseudoRandom - Math.floor(pseudoRandom) > 0.45) {
-          cells.push({ r, c });
-        }
-      }
-    }
+    return () => {
+      active = false;
+    };
+  }, [value, size]);
+
+  if (!dataUrl) {
+    return (
+      <div
+        className="flex items-center justify-center mx-auto rounded-lg bg-[#FAF7F2] text-[10px] text-[#8A8175]"
+        style={{ width: size, height: size }}
+      >
+        Đang tạo QR...
+      </div>
+    );
   }
-
-  const cellSize = size / matrixSize;
 
   return (
     <div
       className="relative flex items-center justify-center mx-auto"
       style={{ width: size, height: size }}
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="w-full h-full"
-      >
-        <rect width={size} height={size} fill="#FFFFFF" rx={8} />
-        {cells.map((cell, idx) => (
-          <rect
-            key={idx}
-            x={cell.c * cellSize}
-            y={cell.r * cellSize}
-            width={cellSize * 0.96}
-            height={cellSize * 0.96}
-            rx={cellSize * 0.25}
-            fill="#2D241E"
-          />
-        ))}
-      </svg>
-
-      <div className="absolute w-7 h-7 rounded-full bg-[#8B2323] text-white flex items-center justify-center text-[9px] font-black border-2 border-white shadow-xs">
-        CC
-      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={dataUrl}
+        alt="Mã QR bàn"
+        className="w-full h-full object-contain rounded-lg"
+      />
     </div>
   );
 }
@@ -101,8 +79,13 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
 
   if (!table) return null;
 
+  const formattedUrl =
+    table.qrUrl.startsWith('http://') || table.qrUrl.startsWith('https://')
+      ? table.qrUrl
+      : `https://${table.qrUrl}`;
+
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(`https://${table.qrUrl}`);
+    navigator.clipboard.writeText(formattedUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -122,7 +105,9 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
             </div>
             <div>
               <h2 className="text-sm font-bold text-[#2D241E]">Thẻ Đặt Bàn &amp; Mã QR</h2>
-              <p className="text-[11px] text-[#8A8175]">{table.name} • {table.area}</p>
+              <p className="text-[11px] text-[#8A8175]">
+                {table.name} • {table.area}
+              </p>
             </div>
           </div>
           <button
@@ -160,24 +145,21 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
             {/* QR Graphic */}
             <div className="p-3 bg-[#FAF7F2] rounded-xl border border-[#EAE3D6] mb-3 shadow-inner">
               {table.qrImage ? (
-                <div className="relative w-[150px] h-[150px] flex items-center justify-center mx-auto">
+                <div className="w-[150px] h-[150px] flex items-center justify-center mx-auto">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={table.qrImage}
                     alt={table.name}
                     className="w-full h-full object-contain rounded-lg"
                   />
-                  <div className="absolute w-8 h-8 rounded-full bg-[#8B2323] text-white flex items-center justify-center text-[10px] font-black border-2 border-white shadow-xs">
-                    CC
-                  </div>
                 </div>
               ) : (
-                <QRCodeGraphic value={table.qrUrl} size={150} />
+                <QRCodeGraphic value={formattedUrl} size={150} />
               )}
             </div>
 
-            <p className="text-xs font-bold text-[#8B2323] tracking-tight mb-1">
-              https://{table.qrUrl}
+            <p className="text-xs font-bold text-[#8B2323] tracking-tight mb-1 break-all">
+              {formattedUrl}
             </p>
             <p className="text-[10px] text-[#8A8175] max-w-[200px] leading-tight">
               Quét mã QR bằng Camera điện thoại để xem thực đơn &amp; gọi món trực tiếp
