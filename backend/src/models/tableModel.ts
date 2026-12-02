@@ -88,6 +88,7 @@ export const tableModel = {
             return tables || [];
         }
     },
+
     async create(input: { ten_ban: string; trang_thai: string }) {
         const { data: maxRow } = await supabase.from('ban').select('ma_ban').order('ma_ban', { ascending: false }).limit(1).maybeSingle();
         const nextId = (maxRow?.ma_ban || 0) + 1;
@@ -95,13 +96,12 @@ export const tableModel = {
         const { data, error } = await supabase.from('ban').insert(payload).select().single();
         if (error) throw new Error(error.message);
         try {
-            await qrModel.saveQRCodeToDB(
-                data.ma_ban,
-                `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`https://dacnpm.vercel.app/menu?table=${data.ma_ban}`)}`
-            );
+            const qrDataUrl = await generateTableQRCode(data.ma_ban);
+            await qrModel.saveQRCodeToDB(data.ma_ban, qrDataUrl);
         } catch { }
         return data;
     },
+
     async update(id: number, input: Record<string, unknown>) {
         if (input.trang_thai === 'Trong') {
             tableResetMap.set(id, new Date());

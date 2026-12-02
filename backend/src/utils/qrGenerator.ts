@@ -1,8 +1,7 @@
 import QRCode from 'qrcode';
 
 export function getTableQRCodeTargetUrl(maBan: number) {
-    const paddedTableId = String(maBan).padStart(2, '0');
-    return `https://dacnpm.vercel.app/menu?table=$`;
+    return `https://dacnpm.vercel.app/menu?table=${maBan}`;
 }
 
 export async function generateTableQRCode(maBan: number) {
