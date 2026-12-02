@@ -95,7 +95,7 @@ export const tableModel = {
         const { data, error } = await supabase.from('ban').insert(payload).select().single();
         if (error) throw new Error(error.message);
         try {
-            await qrModel.saveQRCodeToDB(data.ma_ban, `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=https://casacozy.vn/b/${data.ma_ban}`);
+            await qrModel.saveQRCodeToDB(data.ma_ban, `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=https://dacnpm.vercel.app/b/${data.ma_ban}`);
         } catch { }
         return data;
     },
