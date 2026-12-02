@@ -37,11 +37,11 @@ export function OrderByTableView({
   onCompleteOrder,
   onViewOrder,
 }: OrderByTableViewProps) {
-  // Gom nhóm các đơn theo bàn ăn (loại trừ các đơn đã hủy)
+    // Gom nhóm các đơn theo bàn ăn (loại trừ các đơn đã hủy và đã thanh toán)
   const tableGroups = useMemo(() => {
     const groupsMap = new Map<number, TableOrderGroup>();
 
-    const activeOrders = orders.filter((o) => o.status !== 'CANCELLED');
+    const activeOrders = orders.filter((o) => o.status !== 'CANCELLED' && !o.isPaid);
 
     activeOrders.forEach((order) => {
       const tid = order.tableId;

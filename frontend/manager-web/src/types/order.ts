@@ -34,6 +34,8 @@ export interface OrderItem {
   createdAt: string;        // ISO timestamp
   status: OrderStatus;      // Trạng thái đơn
   statusText: string;       // Nhãn tiếng Việt ('Chờ xác nhận', 'Đang chuẩn bị', 'Đã lên món', 'Đã phục vụ', 'Đã hủy')
+  paymentStatus?: string;   // Trạng thái thanh toán từ DB ('Chua thanh toan', 'Da thanh toan')
+  isPaid?: boolean;         // Đơn đã thanh toán hay chưa
 }
 
 export interface OrderStats {

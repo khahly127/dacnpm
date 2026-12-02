@@ -12,6 +12,7 @@ import {
   Receipt,
   UtensilsCrossed,
   Clock,
+  ZoomIn,
 } from 'lucide-react';
 import { tableService } from '@/services/tableService';
 import { authService } from '@/services/authService';
@@ -22,6 +23,7 @@ interface OrderItemRaw {
   thoi_gian_tao: string;
   tong_tien: number;
   trang_thai: string;
+  trang_thai_thanh_toan?: string;
   chitietdonhang?: Array<{
     so_luong: number;
     don_gia: number;
@@ -47,6 +49,7 @@ export function TablePaymentModal({
   const [orders, setOrders] = useState<OrderItemRaw[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'TIEN_MAT' | 'CHUYEN_KHOAN'>('TIEN_MAT');
+  const [isQrZoomed, setIsQrZoomed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -71,12 +74,20 @@ export function TablePaymentModal({
         .then((resJson) => {
           if (resJson?.success && Array.isArray(resJson.data)) {
             const tableNum = Number(tableId);
-            // Lọc các đơn của bàn này, loại trừ đơn đã hủy
+            // Lọc các đơn của bàn này, loại trừ đơn đã hủy và đơn đã thanh toán
             const tableOrders = (resJson.data as OrderItemRaw[]).filter(
-              (o) => o.ma_ban === tableNum && o.trang_thai !== 'Da huy'
+              (o) =>
+                o.ma_ban === tableNum &&
+                o.trang_thai !== 'Da huy' &&
+                !(o.trang_thai_thanh_toan || '').toLowerCase().includes('da thanh toan')
             );
             // Sắp xếp thứ tự đợt gọi từ sớm đến muộn (đợt 1, đợt 2...)
-            tableOrders.sort((a, b) => new Date(a.thoi_gian_tao).getTime() - new Date(b.thoi_gian_tao).getTime());
+            const toTimestamp = (iso?: string) => {
+              if (!iso) return 0;
+              const normalized = iso.includes('Z') || iso.includes('+') ? iso : `${iso}Z`;
+              return new Date(normalized).getTime();
+            };
+            tableOrders.sort((a, b) => toTimestamp(a.thoi_gian_tao) - toTimestamp(b.thoi_gian_tao));
             setOrders(tableOrders);
           } else {
             setOrders([]);
@@ -142,10 +153,11 @@ export function TablePaymentModal({
     window.print();
   };
 
-  // Định dạng giờ tạo đơn
+  // Định dạng giờ tạo đơn (chuẩn hóa UTC -> giờ Việt Nam)
   const formatTime = (iso?: string) => {
     if (!iso) return '--:--';
-    const d = new Date(iso);
+    const normalized = iso.includes('Z') || iso.includes('+') ? iso : `${iso}Z`;
+    const d = new Date(normalized);
     return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   };
 
@@ -361,36 +373,58 @@ export function TablePaymentModal({
           </div>
 
           {/* Khung QR Chuyển khoản nếu chọn Chuyển khoản */}
-          {paymentMethod === 'CHUYEN_KHOAN' && (
-            <div className="p-4 bg-[#FAF7F2] border border-[#EAE3D6] rounded-xl flex items-center gap-4">
-              <div className="w-28 h-28 bg-white p-1.5 border border-[#EAE3D6] rounded-lg shadow-2xs shrink-0 flex items-center justify-center overflow-hidden">
-                <img
-                  src={`https://img.vietqr.io/image/ICB-103876732675-compact2.png?amount=${totalAmount}&addInfo=BAN${tableId}%20TT%20TONG&accountName=PHAM%20KHANH%20LY`}
-                  alt="VietQR"
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                    const fallback = e.currentTarget.parentElement?.querySelector('.qr-fallback');
-                    if (fallback) (fallback as HTMLElement).style.display = 'flex';
-                  }}
-                />
-                <div className="qr-fallback hidden w-full h-full items-center justify-center">
-                  <QrCode className="w-20 h-20 text-[#26201E]" />
+          {paymentMethod === 'CHUYEN_KHOAN' && (() => {
+            const qrImageUrl = `https://img.vietqr.io/image/ICB-103876732675-qr_only.png?amount=${totalAmount}&addInfo=BAN${tableId}%20TT%20TONG&accountName=PHAM%20KHANH%20LY`;
+            return (
+              <div className="p-4 bg-[#FAF7F2] border border-[#EAE3D6] rounded-xl flex flex-col sm:flex-row items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setIsQrZoomed(true)}
+                  title="Bấm để phóng to mã QR"
+                  className="group relative w-[176px] h-[176px] bg-white p-1 border border-[#EAE3D6] rounded-xl shadow-2xs shrink-0 flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#8E2813] transition-colors"
+                >
+                  <img
+                    src={qrImageUrl}
+                    alt="VietQR"
+                    className="w-full h-full object-contain"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      const fallback = e.currentTarget.parentElement?.querySelector('.qr-fallback');
+                      if (fallback) (fallback as HTMLElement).style.display = 'flex';
+                    }}
+                  />
+                  <div className="qr-fallback hidden w-full h-full items-center justify-center">
+                    <QrCode className="w-24 h-24 text-[#26201E]" />
+                  </div>
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors flex items-end justify-center pb-2">
+                    <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-semibold">
+                      <ZoomIn className="w-3 h-3" />
+                      Phóng to
+                    </span>
+                  </div>
+                </button>
+                <div className="space-y-1.5 text-xs flex-1">
+                  <div className="font-bold text-[#26201E] text-sm">VietQR - Quét mã thanh toán</div>
+                  <div className="text-[#8A8175]">Ngân hàng: <strong>VietinBank (Ngân hàng TMCP Công Thương)</strong></div>
+                  <div className="text-[#8A8175]">Số TK: <strong>103876732675</strong> • PHAM KHANH LY</div>
+                  <div className="font-bold text-[#8E2813]">
+                    Nội dung: BAN{tableId} TT TONG
+                  </div>
+                  <div className="text-[11px] text-[#059669] font-medium">
+                    Đã điền sẵn số tiền: {new Intl.NumberFormat('vi-VN').format(totalAmount)} đ
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsQrZoomed(true)}
+                    className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#8E2813]/30 bg-white hover:bg-[#FDF2EC] text-[#8E2813] text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    <span>Phóng to mã QR</span>
+                  </button>
                 </div>
               </div>
-              <div className="space-y-1 text-xs">
-                <div className="font-bold text-[#26201E]">VietQR - Quét mã thanh toán</div>
-                <div className="text-[#8A8175]">Ngân hàng: <strong>VietinBank (Ngân hàng TMCP Công Thương)</strong></div>
-                <div className="text-[#8A8175]">Số TK: <strong>103876732675</strong> • PHAM KHANH LY</div>
-                <div className="font-bold text-[#8E2813]">
-                  Nội dung: BAN{tableId} TT TONG
-                </div>
-                <div className="text-[11px] text-[#059669] font-medium">
-                  Đã điền sẵn số tiền: {new Intl.NumberFormat('vi-VN').format(totalAmount)} đ
-                </div>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Tóm tắt tổng tiền */}
           <div className="p-4 bg-[#FAF7F2] rounded-xl border border-[#EAE3D6] flex items-center justify-between">
@@ -448,6 +482,53 @@ export function TablePaymentModal({
           </div>
         </div>
       </div>
+
+      {/* Modal phóng to mã QR (350px) */}
+      {isQrZoomed && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setIsQrZoomed(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#EAE3D6] shadow-2xl p-6 max-w-md w-full flex flex-col items-center gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#26201E]">
+                  Quét mã thanh toán • {tableName || `Bàn ${tableId}`}
+                </h3>
+                <p className="text-xs text-[#8A8175]">VietinBank • 103876732675 • PHAM KHANH LY</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsQrZoomed(false)}
+                className="p-1.5 rounded-lg text-[#8A8175] hover:bg-[#FAF7F2] hover:text-[#26201E] transition-colors cursor-pointer"
+                aria-label="Đóng phóng to QR"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="w-[350px] h-[350px] max-w-full aspect-square bg-white p-2 border border-[#EAE3D6] rounded-2xl shadow-xs flex items-center justify-center overflow-hidden">
+              <img
+                src={`https://img.vietqr.io/image/ICB-103876732675-qr_only.png?amount=${totalAmount}&addInfo=BAN${tableId}%20TT%20TONG&accountName=PHAM%20KHANH%20LY`}
+                alt="VietQR Phóng to"
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="w-full p-3.5 rounded-xl bg-[#FAF7F2] border border-[#EAE3D6] text-center space-y-1">
+              <div className="text-2xl font-black text-[#8E2813]">
+                {new Intl.NumberFormat('vi-VN').format(totalAmount)} VNĐ
+              </div>
+              <div className="text-xs font-bold text-[#3C342F]">
+                Nội dung CK: <span className="text-[#8E2813]">BAN{tableId} TT TONG</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

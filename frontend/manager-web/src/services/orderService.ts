@@ -22,6 +22,7 @@ interface BackendOrder {
   ma_nv?: number | null;
   tong_tien: number;
   trang_thai: string;
+  trang_thai_thanh_toan?: string;
   thoi_gian_tao: string;
   ban?: { ma_ban: number; ten_ban: string };
   nhanvien?: { ma_nv: number; ho_ten: string };
@@ -137,6 +138,8 @@ export const orderService = {
               createdAt: normalizedDateStr || new Date().toISOString(),
               status,
               statusText,
+              paymentStatus: item.trang_thai_thanh_toan,
+              isPaid: (item.trang_thai_thanh_toan || '').toLowerCase().includes('da thanh toan'),
             };
           });
 

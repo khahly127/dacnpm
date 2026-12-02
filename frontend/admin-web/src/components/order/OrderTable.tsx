@@ -247,7 +247,7 @@ export function OrderTable({
                               </button>
                             )}
 
-                            {isCompleted && onPayTable && (
+                            {isCompleted && !order.isPaid && onPayTable && (
                               <button
                                 type="button"
                                 onClick={() => onPayTable(order.tableId, order.tableName)}
@@ -257,6 +257,13 @@ export function OrderTable({
                                 <CreditCard className="w-3.5 h-3.5" />
                                 <span>Thanh toán bàn</span>
                               </button>
+                            )}
+
+                            {isCompleted && order.isPaid && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Đã thanh toán</span>
+                              </span>
                             )}
 
                             {/* Hủy / Từ chối đơn hàng (khi đơn chưa hoàn tất hoặc chưa hủy) */}
