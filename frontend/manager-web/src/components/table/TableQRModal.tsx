@@ -5,7 +5,7 @@ import { X, Download, Printer, Copy, Check, QrCode } from 'lucide-react';
 import { TableItem } from '../../types/table';
 
 export function QRCodeGraphic({
-  value = 'casacozy.vn',
+  value = 'dacnpm.vercel.app',
   size = 140,
 }: {
   value?: string;

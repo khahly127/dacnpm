@@ -12,7 +12,7 @@ interface TableQRCardProps {
 }
 
 export function QRCodeGraphic({
-  value = 'casacozy.vn',
+  value = 'dacnpm.vercel.app',
   size = 140,
 }: {
   value?: string;
@@ -113,11 +113,10 @@ export function TableQRCard({
 }: TableQRCardProps) {
   return (
     <div
-      className={`bg-white rounded-2xl p-4 border transition-all flex flex-col justify-between shadow-2xs hover:shadow-xs ${
-        table.isVip
+      className={`bg-white rounded-2xl p-4 border transition-all flex flex-col justify-between shadow-2xs hover:shadow-xs ${table.isVip
           ? 'border-[#E6D4B9] bg-gradient-to-b from-[#FFFDF9] to-white'
           : 'border-[#EAE3D6]'
-      }`}
+        }`}
     >
       <div>
         {/* Header: Table Name + Toggle Switch & Dots */}
@@ -133,9 +132,8 @@ export function TableQRCard({
             {/* Toggle switch with 'Bật' label */}
             <label className="flex items-center gap-1.5 cursor-pointer select-none">
               <span
-                className={`text-[10px] font-bold ${
-                  table.qrEnabled ? 'text-[#10B981]' : 'text-[#8A8175]'
-                }`}
+                className={`text-[10px] font-bold ${table.qrEnabled ? 'text-[#10B981]' : 'text-[#8A8175]'
+                  }`}
               >
                 {table.qrEnabled ? 'Bật' : 'Tắt'}
               </span>
@@ -144,14 +142,12 @@ export function TableQRCard({
                 role="switch"
                 aria-checked={table.qrEnabled}
                 onClick={() => onToggleQr(table.id)}
-                className={`w-8 h-4.5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                  table.qrEnabled ? 'bg-[#10B981]' : 'bg-[#D8CFBF]'
-                }`}
+                className={`w-8 h-4.5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${table.qrEnabled ? 'bg-[#10B981]' : 'bg-[#D8CFBF]'
+                  }`}
               >
                 <div
-                  className={`bg-white w-3.5 h-3.5 rounded-full shadow-xs transform transition-transform ${
-                    table.qrEnabled ? 'translate-x-3.5' : 'translate-x-0'
-                  }`}
+                  className={`bg-white w-3.5 h-3.5 rounded-full shadow-xs transform transition-transform ${table.qrEnabled ? 'translate-x-3.5' : 'translate-x-0'
+                    }`}
                 />
               </button>
             </label>
@@ -205,11 +201,10 @@ export function TableQRCard({
         <button
           type="button"
           onClick={() => onPrintSingle(table)}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
-            table.isVip
+          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${table.isVip
               ? 'bg-[#8B2323] text-white border-[#8B2323] hover:bg-[#721C1C]'
               : 'border-[#EAE3D6] bg-white text-[#5C5449] hover:bg-[#FAF7F2]'
-          }`}
+            }`}
         >
           <Printer className={`w-3.5 h-3.5 ${table.isVip ? 'text-white' : 'text-[#8A8175]'}`} />
           <span>In lẻ</span>
