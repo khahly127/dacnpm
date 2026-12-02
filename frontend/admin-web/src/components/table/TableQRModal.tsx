@@ -16,8 +16,12 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
 
   if (!table) return null;
 
+  const formattedUrl = table.qrUrl.startsWith('http://') || table.qrUrl.startsWith('https://')
+    ? table.qrUrl
+    : `https://${table.qrUrl}`;
+
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(`https://${table.qrUrl}`);
+    navigator.clipboard.writeText(formattedUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -87,12 +91,12 @@ export function TableQRModal({ table, onClose, onDownloadPng }: TableQRModalProp
                   </div>
                 </div>
               ) : (
-                <QRCodeGraphic value={table.qrUrl} size={150} />
+                <QRCodeGraphic value={formattedUrl} size={150} />
               )}
             </div>
 
-            <p className="text-xs font-bold text-[#8B2323] tracking-tight mb-1">
-              https://{table.qrUrl}
+            <p className="text-xs font-bold text-[#8B2323] tracking-tight mb-1 break-all">
+              {formattedUrl}
             </p>
             <p className="text-[10px] text-[#8A8175] max-w-[200px] leading-tight">
               Quét mã QR bằng Camera điện thoại để xem thực đơn &amp; gọi món trực tiếp
