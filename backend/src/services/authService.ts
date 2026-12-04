@@ -45,7 +45,16 @@ export const authService = {
     },
 
     createHandoffToken(payload: TokenPayload): string {
-        return jwt.sign({ ...payload, purpose: 'sso-handoff' }, getJwtSecret(), { expiresIn: '60s' });
+        return jwt.sign(
+            {
+                id: payload.id,
+                role: payload.role,
+                username: payload.username,
+                purpose: 'sso-handoff',
+            },
+            getJwtSecret(),
+            { expiresIn: '60s' },
+        );
     },
 
     verifyToken(token: string): TokenPayload {
