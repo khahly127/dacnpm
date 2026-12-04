@@ -2,9 +2,67 @@ import { LoginFormData, LoginResponse, AuthUser, UserRole } from '@/types/auth';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
+interface BackendUser {
+  ma_nv: string | number;
+  ho_ten?: string | null;
+  tai_khoan: string;
+  vai_tro: string;
+}
+
+interface ApiResponse {
+  success?: boolean;
+  message?: string;
+  token?: string;
+  handoffToken?: string;
+  user?: BackendUser;
+}
+
 // Cache để useSyncExternalStore không bị tạo object mới liên tục gây vòng lặp vô tận
 let cachedRaw: string | null = null;
 let cachedUser: AuthUser | null = null;
+
+function mapBackendUser(value: unknown): AuthUser | null {
+  if (!value || typeof value !== 'object') return null;
+  const backendUser = value as Partial<BackendUser>;
+  if (
+    (typeof backendUser.ma_nv !== 'string' && typeof backendUser.ma_nv !== 'number') ||
+    typeof backendUser.tai_khoan !== 'string' ||
+    typeof backendUser.vai_tro !== 'string'
+  ) {
+    return null;
+  }
+
+  let role: UserRole;
+  if (backendUser.vai_tro === 'ADMIN' || backendUser.vai_tro === 'QuanTriVien') {
+    role = 'ADMIN';
+  } else if (backendUser.vai_tro === 'MANAGER' || backendUser.vai_tro === 'QuanLy') {
+    role = 'MANAGER';
+  } else {
+    return null;
+  }
+
+  const id = String(backendUser.ma_nv);
+  return {
+    id,
+    name: backendUser.ho_ten || (role === 'MANAGER' ? 'Quản lý' : 'Quản trị viên'),
+    email: backendUser.tai_khoan,
+    employeeCode: `NV-${id.padStart(2, '0')}`,
+    role,
+  };
+}
+
+function saveSession(token: string, user: AuthUser, rememberMe: boolean) {
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('auth_user');
+  sessionStorage.removeItem('auth_token');
+  sessionStorage.removeItem('auth_user');
+  const storage = rememberMe ? localStorage : sessionStorage;
+  storage.setItem('auth_token', token);
+  storage.setItem('auth_user', JSON.stringify(user));
+  cachedRaw = null;
+  cachedUser = null;
+  notifyAuthChange();
+}
 
 function notifyAuthChange() {
   if (typeof window !== 'undefined') {
@@ -37,7 +95,7 @@ export const authService = {
         }),
       });
 
-      const result = await response.json();
+      const result = (await response.json()) as ApiResponse;
 
       // 2. Nếu Backend trả về lỗi (400, 401, ...)
       if (!response.ok || !result.success) {
@@ -48,39 +106,27 @@ export const authService = {
       }
 
       // 3. Chuẩn hóa dữ liệu User từ Backend (Supabase) về kiểu AuthUser của Frontend
-      const backendUser = result.user;
-      const mappedRole: UserRole =
-        backendUser.vai_tro === 'ADMIN' || backendUser.vai_tro === 'QuanTriVien'
-          ? 'ADMIN'
-          : 'MANAGER';
+      const user = mapBackendUser(result.user);
+      if (!user || !result.token) {
+        return { success: false, message: 'Tài khoản không có vai trò được hỗ trợ.' };
+      }
 
-      const user: AuthUser = {
-        id: String(backendUser.ma_nv),
-        name: backendUser.ho_ten || 'Quản trị viên',
-        email: backendUser.tai_khoan,
-        employeeCode: `NV-${String(backendUser.ma_nv).padStart(2, '0')}`,
-        role: mappedRole,
-      };
-
-      const token = result.token;
-
-      // 4. Lưu phiên đăng nhập thật vào LocalStorage hoặc SessionStorage
-      if (typeof window !== 'undefined') {
-        if (data.rememberMe) {
-          localStorage.setItem('auth_token', token);
-          localStorage.setItem('auth_user', JSON.stringify(user));
-        } else {
-          sessionStorage.setItem('auth_token', token);
-          sessionStorage.setItem('auth_user', JSON.stringify(user));
-        }
-        cachedRaw = null; // Reset cache để lấy dữ liệu mới
-        notifyAuthChange();
+      const handoffResponse = await fetch(`${API_BASE_URL}/auth/handoff`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${result.token}` },
+      });
+      const handoff = (await handoffResponse.json()) as ApiResponse;
+      if (!handoffResponse.ok || !handoff.success || !handoff.handoffToken) {
+        return {
+          success: false,
+          message: handoff.message || 'Không thể tạo phiên đăng nhập an toàn.',
+        };
       }
 
       return {
         success: true,
-        token,
         user,
+        handoffToken: handoff.handoffToken,
       };
     } catch (error) {
       console.error('Lỗi khi gọi API đăng nhập:', error);
@@ -92,6 +138,74 @@ export const authService = {
     }
   },
 
+  async createHandoffToken(): Promise<string> {
+    const token = this.getToken();
+    if (!token) throw new Error('Phiên đăng nhập không hợp lệ.');
+    const response = await fetch(`${API_BASE_URL}/auth/handoff`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const result = (await response.json()) as ApiResponse;
+    if (!response.ok || !result.success || !result.handoffToken) {
+      throw new Error(result.message || 'Không thể tạo phiên đăng nhập an toàn.');
+    }
+    return result.handoffToken;
+  },
+
+  async exchangeHandoffToken(handoffToken: string): Promise<LoginResponse> {
+    const response = await fetch(`${API_BASE_URL}/auth/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handoffToken }),
+    });
+    const result = (await response.json()) as ApiResponse;
+    const user = mapBackendUser(result.user);
+    if (!response.ok || !result.success || !result.token || !user) {
+      return {
+        success: false,
+        message: result.message || 'Phiên bàn giao không hợp lệ hoặc đã hết hạn.',
+      };
+    }
+    return { success: true, token: result.token, user };
+  },
+
+  async validateSession(): Promise<LoginResponse> {
+    const token = this.getToken();
+    if (!token) {
+      return { success: false, invalidSession: true, message: 'Chưa có phiên đăng nhập.' };
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/session`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = (await response.json()) as ApiResponse;
+      const user = mapBackendUser(result.user);
+      if (!response.ok || !result.success || !user) {
+        return {
+          success: false,
+          invalidSession: response.status === 401 || response.status === 403 || response.ok,
+          message: result.message || 'Phiên đăng nhập không hợp lệ.',
+        };
+      }
+      return { success: true, token, user };
+    } catch {
+      return { success: false, message: 'Không thể xác thực phiên đăng nhập với máy chủ.' };
+    }
+  },
+
+  saveSession,
+
+  getAppUrlForRole(role: UserRole): string {
+    const isDevelopment = process.env.NODE_ENV === 'development';
+    const fallback = role === 'ADMIN'
+      ? (isDevelopment ? 'http://localhost:3000' : 'https://dacnpm-admin.vercel.app')
+      : (isDevelopment ? 'http://localhost:3001' : 'https://dacnpm-manager.vercel.app');
+    const configured = role === 'ADMIN'
+      ? process.env.NEXT_PUBLIC_ADMIN_URL
+      : process.env.NEXT_PUBLIC_MANAGER_URL;
+    return (configured || fallback).replace(/\/+$/, '');
+  },
+
   /**
    * Xóa sạch phiên đăng nhập khi người dùng nhấn Đăng xuất
    */
@@ -99,7 +213,8 @@ export const authService = {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_user');
-      sessionStorage.clear();
+      sessionStorage.removeItem('auth_token');
+      sessionStorage.removeItem('auth_user');
       cachedRaw = null;
       cachedUser = null;
       notifyAuthChange();
@@ -122,7 +237,24 @@ export const authService = {
       return cachedUser;
     }
     try {
-      cachedUser = JSON.parse(userStr) as AuthUser;
+      const parsed = JSON.parse(userStr) as unknown;
+      if (!parsed || typeof parsed !== 'object') {
+        cachedRaw = null;
+        cachedUser = null;
+        return null;
+      }
+      const user = parsed as Partial<AuthUser>;
+      if (
+        typeof user.id !== 'string' ||
+        typeof user.name !== 'string' ||
+        typeof user.email !== 'string' ||
+        (user.role !== 'ADMIN' && user.role !== 'MANAGER')
+      ) {
+        cachedRaw = null;
+        cachedUser = null;
+        return null;
+      }
+      cachedUser = user as AuthUser;
       cachedRaw = userStr;
       return cachedUser;
     } catch {
@@ -157,7 +289,7 @@ export const authService = {
         body: JSON.stringify({ ho_ten: name.trim() }),
       });
 
-      const resJson = await response.json();
+      const resJson = (await response.json()) as ApiResponse;
       if (!response.ok || !resJson.success) {
         return { success: false, message: resJson.message || 'Cập nhật thông tin thất bại.' };
       }

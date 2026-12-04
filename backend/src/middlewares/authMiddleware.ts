@@ -1,5 +1,5 @@
 import { NextFunction, Response } from 'express';
-import { AuthenticatedRequest, UserRole } from '../types';
+import { AuthenticatedRequest, normalizeRole, UserRole } from '../types';
 import { authService } from '../services/authService';
 import { AppError } from '../utils/appError';
 
@@ -16,7 +16,9 @@ export function verifyToken(req: AuthenticatedRequest, _res: Response, next: Nex
 
 export function checkRole(...roles: UserRole[]) {
     return (req: AuthenticatedRequest, _res: Response, next: NextFunction): void => {
-        if (!req.user || !roles.includes(req.user.role)) {
+        const role = normalizeRole(req.user?.role);
+        const allowedRoles = roles.map(normalizeRole);
+        if (!role || !allowedRoles.includes(role)) {
             next(new AppError('Ban khong co quyen truy cap chuc nang nay.', 403));
             return;
         }

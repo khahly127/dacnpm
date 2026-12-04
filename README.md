@@ -76,6 +76,22 @@ Mỗi ứng dụng trong thư mục `frontend/` có thể được khởi chạy
   npm run dev
   ```
 
+### Cấu hình hai cổng đăng nhập
+
+Đặt các biến sau trong `frontend/admin-web/.env.local` và
+`frontend/manager-web/.env.local` để chuyển hướng qua lại giữa hai cổng:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:5000/api
+NEXT_PUBLIC_ADMIN_URL=http://localhost:3000
+NEXT_PUBLIC_MANAGER_URL=http://localhost:3001
+```
+
+Mặc định khi chạy local, Admin dùng cổng `3000` và Manager dùng cổng `3001`.
+Khi deploy, có thể bỏ qua hai URL cổng nếu dùng domain mặc định
+`https://dacnpm-admin.vercel.app` và `https://dacnpm-manager.vercel.app`, hoặc
+đặt `NEXT_PUBLIC_ADMIN_URL` / `NEXT_PUBLIC_MANAGER_URL` trong cấu hình Vercel.
+
 ---
 
 ## 🔄 3. Quy trình làm việc với Git

@@ -1,4 +1,10 @@
-export type UserRole = 'QuanLy' | 'QuanTriVien' | 'ADMIN';
+export type UserRole = 'QuanLy' | 'QuanTriVien' | 'MANAGER' | 'ADMIN';
+
+export function normalizeRole(role: unknown): 'MANAGER' | 'ADMIN' | null {
+    if (role === 'QuanLy' || role === 'MANAGER') return 'MANAGER';
+    if (role === 'QuanTriVien' || role === 'ADMIN') return 'ADMIN';
+    return null;
+}
 
 export interface AuthenticatedRequest extends Request {
     user?: { id: number; role: UserRole; username: string };

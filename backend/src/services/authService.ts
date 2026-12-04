@@ -1,13 +1,14 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { AppError } from '../utils/appError';
-import { UserRole } from '../types';
+import { normalizeRole, UserRole } from '../types';
 import { employeeModel } from '../models/employeeModel';
 
 interface TokenPayload {
     id: number;
     role: UserRole;
     username: string;
+    purpose?: string;
 }
 
 function getJwtSecret(): string {
@@ -22,6 +23,7 @@ export const authService = {
         const employee = await employeeModel.findByUsername(taiKhoan);
         const passwordIsValid = employee ? await this.verifyPassword(matKhau, employee.mat_khau) : false;
         if (!employee || !passwordIsValid) throw new AppError('Tai khoan hoac mat khau khong dung.', 401);
+        if (!normalizeRole(employee.vai_tro)) throw new AppError('Tai khoan khong co vai tro duoc ho tro.', 403);
         const token = this.createToken({ id: employee.ma_nv, role: employee.vai_tro, username: employee.tai_khoan });
         return { token, user: { ma_nv: employee.ma_nv, ho_ten: employee.ho_ten, tai_khoan: employee.tai_khoan, vai_tro: employee.vai_tro } };
     },
@@ -42,12 +44,76 @@ export const authService = {
         return jwt.sign(payload, getJwtSecret(), { expiresIn: '8h' });
     },
 
+    createHandoffToken(payload: TokenPayload): string {
+        return jwt.sign({ ...payload, purpose: 'sso-handoff' }, getJwtSecret(), { expiresIn: '60s' });
+    },
+
     verifyToken(token: string): TokenPayload {
         try {
-            return jwt.verify(token, getJwtSecret()) as TokenPayload;
+            const payload = jwt.verify(token, getJwtSecret()) as TokenPayload;
+            if (payload.purpose === 'sso-handoff') throw new Error('Invalid token purpose');
+            return payload;
         } catch {
             throw new AppError('Token khong hop le hoac da het han.', 401);
         }
+    },
+
+    async exchangeHandoffToken(token: unknown) {
+        if (typeof token !== 'string' || !token) throw new AppError('Ma ban giao phien khong hop le.', 401);
+
+        let payload: TokenPayload;
+        try {
+            payload = jwt.verify(token, getJwtSecret()) as TokenPayload;
+        } catch {
+            throw new AppError('Ma ban giao phien khong hop le hoac da het han.', 401);
+        }
+
+        if (
+            payload.purpose !== 'sso-handoff' ||
+            !Number.isInteger(payload.id) ||
+            typeof payload.username !== 'string' ||
+            !normalizeRole(payload.role)
+        ) {
+            throw new AppError('Ma ban giao phien khong hop le.', 401);
+        }
+
+        const employee = await employeeModel.findById(payload.id);
+        if (!employee || employee.tai_khoan !== payload.username || employee.vai_tro !== payload.role) {
+            throw new AppError('Phien dang nhap khong con hop le.', 401);
+        }
+
+        const accessToken = this.createToken({
+            id: employee.ma_nv,
+            role: employee.vai_tro,
+            username: employee.tai_khoan,
+        });
+        return {
+            token: accessToken,
+            user: {
+                ma_nv: employee.ma_nv,
+                ho_ten: employee.ho_ten,
+                tai_khoan: employee.tai_khoan,
+                vai_tro: employee.vai_tro,
+            },
+        };
+    },
+
+    async getSession(payload: TokenPayload) {
+        const employee = await employeeModel.findById(payload.id);
+        if (
+            !employee ||
+            employee.tai_khoan !== payload.username ||
+            employee.vai_tro !== payload.role ||
+            !normalizeRole(employee.vai_tro)
+        ) {
+            throw new AppError('Phien dang nhap khong con hop le.', 401);
+        }
+        return {
+            ma_nv: employee.ma_nv,
+            ho_ten: employee.ho_ten,
+            tai_khoan: employee.tai_khoan,
+            vai_tro: employee.vai_tro,
+        };
     },
 
     async changePassword(userId: number, currentPass: string, newPass: string) {

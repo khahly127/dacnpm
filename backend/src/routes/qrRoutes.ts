@@ -5,6 +5,6 @@ import { checkRole, verifyToken } from '../middlewares/authMiddleware';
 const router = Router();
 
 router.get('/payment/:maBan', qrController.generatePaymentQr);
-router.get('/:maBan', verifyToken, checkRole('QuanTriVien'), qrController.generateAndSaveQR);
+router.get('/:maBan', verifyToken, checkRole('ADMIN'), qrController.generateAndSaveQR);
 
 export default router;

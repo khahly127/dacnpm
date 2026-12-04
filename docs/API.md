@@ -42,6 +42,14 @@ Co 3 actor:
 
 Tra ve JWT va thong tin tai khoan neu dang nhap thanh cong.
 
+### Ban giao phien giua hai frontend
+
+Frontend goi `POST /api/auth/handoff` voi access token sau login de nhan JWT ban giao
+chi co hieu luc 60 giay. JWT ban giao duoc truyen trong URL fragment (khong phai query),
+xoa khoi URL ngay khi callback tai domain dich tai `/auth/callback`; sau do callback
+goi `POST /api/auth/exchange` de doi lay access token 8 gio. `GET /api/auth/session`
+xac minh lai role hien tai tu backend truoc khi vao dashboard.
+
 ### Menu
 
 | Method | Endpoint | Mo ta |
@@ -76,7 +84,7 @@ Body cua `POST /api/orders`:
 
 Gia mon va tong tien duoc lay tu database khi tao don, khong lay tu client.
 
-## API cho QuanLy va QuanTriVien
+## API cho QuanLy va QuanTriVien (Bearer Token)
 
 | Method | Endpoint | Mo ta |
 | --- | --- | --- |
@@ -99,7 +107,7 @@ Body cap nhat ban:
 { "trang_thai": "Dang phuc vu" }
 ```
 
-## API chi cho QuanTriVien
+## API chi cho QuanTriVien / ADMIN (Bearer Token)
 
 ### Nhom mon
 

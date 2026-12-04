@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { AuthGuard } from "@/components/auth/AuthGuard";
 import "./globals.css";
 
 const inter = Inter({
@@ -19,7 +20,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="vi" className={`${inter.variable} h-full antialiased`}>
-      <body className="h-full bg-[#FAF7F2] text-[#26201E]">{children}</body>
+      <body className="h-full bg-[#FAF7F2] text-[#26201E]">
+        <AuthGuard role="ADMIN">{children}</AuthGuard>
+      </body>
     </html>
   );
 }

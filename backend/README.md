@@ -51,6 +51,8 @@ backend/
 
 ### 🔐 Xác thực & Phân quyền (Authentication & Authorization)
 * Đăng nhập cấp mã JWT token có hiệu lực trong 8 giờ.
+* Sau đăng nhập, frontend trao đổi JWT bàn giao 60 giây qua URL fragment lấy
+  phiên 8 giờ trên domain đích; fragment được xóa trước khi gọi API.
 * Hỗ trợ 3 nhóm vai trò (Roles):
   * **Khách hàng (Không cần đăng nhập):** Xem thực đơn, đặt món theo bàn, tra cứu đơn theo bàn.
   * **`QuanLy`:** Xem và cập nhật trạng thái đơn hàng, trạng thái bàn ăn.
@@ -125,6 +127,9 @@ Server dang chay tai http://localhost:5000
 | Phương thức | Endpoint | Yêu cầu xác thực / Phân quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | **POST** | `/api/auth/login` | Public | Đăng nhập tài khoản nhân viên / quản trị |
+| **POST** | `/api/auth/handoff` | Bearer Token | Cấp JWT bàn giao liên domain, hiệu lực 60 giây |
+| **POST** | `/api/auth/exchange` | JWT bàn giao | Đổi JWT bàn giao lấy phiên đăng nhập 8 giờ |
+| **GET** | `/api/auth/session` | Bearer Token | Xác minh phiên và lấy lại vai trò hiện tại |
 | **GET** | `/api/menu` | Public | Lấy toàn bộ thực đơn theo nhóm |
 | **POST** | `/api/orders` | Public | Đặt món tại bàn |
 | **GET** | `/api/orders/table/:tableId` | Public | Lấy đơn hàng theo mã bàn |
@@ -132,8 +137,8 @@ Server dang chay tai http://localhost:5000
 | **POST** | `/api/tables` | Bearer Token (`QuanLy`, `QuanTriVien`, `ADMIN`) | Thêm bàn mới (tự sinh QR) |
 | **PATCH** | `/api/tables/:id` | Bearer Token (`QuanLy`, `QuanTriVien`, `ADMIN`) | Cập nhật thông tin bàn |
 | **DELETE** | `/api/tables/:id` | Bearer Token (`QuanLy`, `QuanTriVien`, `ADMIN`) | Xóa bàn ăn |
-| **GET** | `/api/orders` | Bearer Token (`QuanLy`, `QuanTriVien`, `ADMIN`) | Danh sách tất cả đơn hàng |
-| **PATCH** | `/api/orders/:id/status`| Bearer Token (`QuanLy`, `QuanTriVien`, `ADMIN`) | Cập nhật trạng thái đơn |
+| **GET** | `/api/orders/staff` | Bearer Token (`QuanLy`, `MANAGER`, `QuanTriVien`, `ADMIN`) | Danh sách tất cả đơn hàng |
+| **PATCH** | `/api/orders/:id/status`| Bearer Token (`QuanLy`, `MANAGER`, `QuanTriVien`, `ADMIN`) | Cập nhật trạng thái đơn |
 | **GET/POST/PATCH/DELETE** | `/api/menu/categories` | Bearer Token (`QuanTriVien`, `ADMIN`) | Quản lý nhóm món |
 | **GET/POST/PATCH/DELETE** | `/api/menu/dishes` | Bearer Token (`QuanTriVien`, `ADMIN`) | Quản lý món ăn |
 | **GET/POST/PATCH/DELETE** | `/api/employees` | Bearer Token (`QuanTriVien`, `ADMIN`) | Quản lý nhân viên |

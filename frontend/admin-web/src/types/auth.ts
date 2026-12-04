@@ -20,5 +20,7 @@ export interface LoginResponse {
   success: boolean;
   message?: string;
   token?: string;
+  handoffToken?: string;
+  invalidSession?: boolean;
   user?: AuthUser;
 }

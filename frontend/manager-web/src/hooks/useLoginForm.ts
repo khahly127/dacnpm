@@ -1,13 +1,10 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { LoginFormData, UserRole } from '@/types/auth';
 import { authService } from '@/services/authService';
 
 export function useLoginForm() {
-  const router = useRouter();
-
   const [formData, setFormData] = useState<LoginFormData>({
     identifier: '',
     password: '',
@@ -40,9 +37,13 @@ export function useLoginForm() {
 
     try {
       const res = await authService.login(formData);
-      if (res.success) {
-        // Đăng nhập thành công -> chuyển về trang chủ Quản lý
-        router.push('/');
+      if (res.success && res.user && res.handoffToken) {
+        const target = authService.getAppUrlForRole(res.user.role);
+        const fragment = new URLSearchParams({
+          handoff: res.handoffToken,
+          rememberMe: String(formData.rememberMe),
+        });
+        window.location.replace(`${target}/auth/callback#${fragment.toString()}`);
       } else {
         setErrorMessage(res.message || 'Đăng nhập không thành công.');
       }
